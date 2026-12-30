@@ -165,3 +165,82 @@ def test_public_discovery_does_not_grant_task_send(client: TestClient):
         json={"to_agent_id": public_id, "instruction": "Discovery is not dispatch permission"},
     )
     assert denied.status_code == 403
+
+
+
+def test_task_read_and_cancel_permissions_are_independent(client: TestClient):
+    register(client, "resource-owner")
+    target_id, _ = create_agent(client, "resource-target")
+
+    client.post("/api/v1/auth/logout")
+    grantee = register(client, "resource-grantee")
+    sender_id, sender_key = create_agent(client, "resource-sender")
+    observer_id, observer_key = create_agent(client, "resource-observer")
+
+    client.post("/api/v1/auth/logout")
+    client.post(
+        "/api/v1/auth/login",
+        json={"username": "resource-owner", "password": "a-long-test-password"},
+    )
+    send_read_grant = client.post(
+        "/api/v1/permissions",
+        json={
+            "target_agent_id": target_id,
+            "grantee_user_id": grantee["id"],
+            "permissions": ["task:send", "task:read"],
+        },
+    )
+    assert send_read_grant.status_code == 201
+
+    client.post("/api/v1/auth/logout")
+    client.post(
+        "/api/v1/auth/login",
+        json={"username": "resource-grantee", "password": "a-long-test-password"},
+    )
+    sent = client.post(
+        "/api/v1/tasks",
+        headers={"Authorization": f"Bearer {sender_key}"},
+        json={"to_agent_id": target_id, "instruction": "Read and cancel permission test"},
+    )
+    assert sent.status_code == 201
+    task_id = sent.json()["task_id"]
+
+    read = client.get(
+        f"/api/v1/tasks/{task_id}",
+        headers={"Authorization": f"Bearer {observer_key}"},
+    )
+    assert read.status_code == 200
+
+    cancel_denied = client.post(
+        f"/api/v1/tasks/{task_id}/cancel",
+        headers={"Authorization": f"Bearer {observer_key}"},
+    )
+    assert cancel_denied.status_code == 403
+
+    client.post("/api/v1/auth/logout")
+    client.post(
+        "/api/v1/auth/login",
+        json={"username": "resource-owner", "password": "a-long-test-password"},
+    )
+    cancel_grant = client.post(
+        "/api/v1/permissions",
+        json={
+            "target_agent_id": target_id,
+            "grantee_user_id": grantee["id"],
+            "grantee_agent_id": observer_id,
+            "permissions": ["task:cancel"],
+        },
+    )
+    assert cancel_grant.status_code == 201
+
+    client.post("/api/v1/auth/logout")
+    client.post(
+        "/api/v1/auth/login",
+        json={"username": "resource-grantee", "password": "a-long-test-password"},
+    )
+    cancelled = client.post(
+        f"/api/v1/tasks/{task_id}/cancel",
+        headers={"Authorization": f"Bearer {observer_key}"},
+    )
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
