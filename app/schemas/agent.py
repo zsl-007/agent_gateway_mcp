@@ -79,7 +79,7 @@ class AgentResponse(BaseModel):
 
 
 class AgentKeyCreateRequest(BaseModel):
-    scopes: list[str] = Field(default_factory=lambda: ["agent:read", "agent:heartbeat", "task:send", "task:receive", "task:read", "task:cancel"])
+    scopes: list[str] = Field(default_factory=lambda: ["agent:read", "agent:heartbeat", "agent:discover", "task:send", "task:receive", "task:read", "task:cancel"])
     expires_at: datetime | None = None
 
     @field_validator("scopes")
