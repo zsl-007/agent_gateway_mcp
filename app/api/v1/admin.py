@@ -5,9 +5,11 @@ from sqlalchemy import func, or_, select
 
 from app.dependencies import CurrentUser, DbSession
 from app.models.agent import Agent
+from app.models.audit import AuditLog
 from app.models.task import Task, TaskEvent
 from app.models.user import User
 from app.services.tasks import serialize_task
+from app.services.audit import record_audit
 
 router = APIRouter(prefix="/admin", tags=["management"])
 
@@ -122,5 +124,32 @@ def update_user_status(user_id: uuid.UUID, payload: dict, user: CurrentUser, db:
     if target.id == user.id and status == "disabled":
         raise HTTPException(status_code=409, detail="An administrator cannot disable their own account")
     target.status = status
+    record_audit(db, "user.status_changed", "user", target.id, actor_user_id=user.id, details={"status": status})
     db.commit()
     return {"user_id": str(target.id), "status": target.status}
+
+
+
+@router.get("/audit")
+def list_audit(user: CurrentUser, db: DbSession, limit: int = Query(default=200, ge=1, le=1000)) -> list[dict]:
+    agent_ids = _owned_agent_ids(db, user)
+    statement = select(AuditLog)
+    if user.system_role != "admin":
+        visibility = [AuditLog.actor_user_id == user.id]
+        if agent_ids:
+            visibility.append(AuditLog.actor_agent_id.in_(agent_ids))
+        statement = statement.where(or_(*visibility))
+    records = db.scalars(statement.order_by(AuditLog.created_at.desc()).limit(limit)).all()
+    return [
+        {
+            "audit_id": str(item.id),
+            "actor_user_id": str(item.actor_user_id) if item.actor_user_id else None,
+            "actor_agent_id": str(item.actor_agent_id) if item.actor_agent_id else None,
+            "action": item.action,
+            "resource_type": item.resource_type,
+            "resource_id": item.resource_id,
+            "details": item.details,
+            "created_at": item.created_at,
+        }
+        for item in records
+    ]
