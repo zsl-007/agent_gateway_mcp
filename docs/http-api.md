@@ -46,10 +46,12 @@ Agent discovery 与跨用户授权接口尚未实现，属于 M2。
 | GET | /tasks/{task_id} | 任务详情 |
 | POST | /tasks/{task_id}/start | 开始执行 |
 | POST | /tasks/{task_id}/renew | 续约 Lease |
+| POST | /tasks/{task_id}/progress | 写入进度事件 |
 | POST | /tasks/{task_id}/result | 提交 done/failed/needs_input |
 | GET | /tasks/{task_id}/result | 获取最新结果 |
 | POST | /tasks/{task_id}/cancel | 发送方取消（要求 task:cancel） |
 | POST | /tasks/{task_id}/retry | 发送方显式重试 |
+| POST | /tasks/{task_id}/resume | needs_input 后提交补充信息并恢复 |
 | POST | /tasks/{task_id}/archive | 归档终态任务 |
 
 创建任务请求：
@@ -72,13 +74,14 @@ Agent discovery 与跨用户授权接口尚未实现，属于 M2。
 
 领取成功返回 task、attempt_id、attempt_number、lease_token、lease_until。Lease token 只在 claim 响应明文返回，数据库只存哈希。默认 Lease 120 秒，续约上限不超过任务 timeout。
 
-续约/开始请求：`{"lease_token":"agl_..."}`。
+开始/续约请求：`{"lease_token":"agl_..."}`。进度请求增加 `progress` 对象和可选 `message`。needs_input 恢复请求：`{"input_response":{"destination":"Lisbon"}}`。
 
 结果请求：
 
 ```json
 {
   "lease_token": "agl_...",
+  "attempt_id": "claim 响应返回的 UUID",
   "status": "done",
   "result": {"text": "完成"},
   "error": null,
