@@ -9,6 +9,7 @@ from app.models.agent import Agent
 from app.models.permission import AgentPermission
 from app.models.user import User
 from app.schemas.permission import PermissionCreateRequest
+from app.services.audit import record_audit
 
 
 def create_permission(db: Session, owner: User, payload: PermissionCreateRequest) -> AgentPermission:
@@ -52,6 +53,8 @@ def create_permission(db: Session, owner: User, payload: PermissionCreateRequest
     )
     db.add(record)
     try:
+        db.flush()
+        record_audit(db, "permission.created", "agent_permission", record.id, actor_user_id=owner.id, details={"target_agent_id": target.agent_id, "permissions": record.permissions})
         db.commit()
         db.refresh(record)
     except Exception as exc:
@@ -78,6 +81,7 @@ def revoke_permission(db: Session, owner: User, permission_id: uuid.UUID) -> Non
         raise HTTPException(status_code=404, detail="Permission not found")
     record.status = "revoked"
     record.revoked_at = datetime.now(timezone.utc)
+    record_audit(db, "permission.revoked", "agent_permission", record.id, actor_user_id=owner.id)
     db.commit()
 
 
