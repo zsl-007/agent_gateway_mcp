@@ -34,12 +34,7 @@ def client():
     engine.dispose()
 
 
-def register_and_create_agent(client: TestClient, username: str, agent_name: str) -> tuple[str, str]:
-    registered = client.post(
-        "/api/v1/auth/register",
-        json={"username": username, "password": "a-long-test-password"},
-    )
-    assert registered.status_code == 201
+def create_agent_and_key(client: TestClient, agent_name: str) -> tuple[str, str]:
     agent = client.post("/api/v1/agents", json={"agent_name": agent_name})
     assert agent.status_code == 201
     agent_id = agent.json()["agent_id"]
@@ -48,9 +43,18 @@ def register_and_create_agent(client: TestClient, username: str, agent_name: str
     return agent_id, key.json()["key"]
 
 
+def register_and_create_agent(client: TestClient, username: str, agent_name: str) -> tuple[str, str]:
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={"username": username, "password": "a-long-test-password"},
+    )
+    assert registered.status_code == 201
+    return create_agent_and_key(client, agent_name)
+
+
 def test_task_full_lifecycle(client: TestClient):
     sender_id, sender_key = register_and_create_agent(client, "task-owner", "sender")
-    worker_id, worker_key = register_and_create_agent(client, "task-owner", "worker")
+    worker_id, worker_key = create_agent_and_key(client, "worker")
 
     sent = client.post(
         "/api/v1/tasks",
@@ -125,7 +129,7 @@ def test_task_full_lifecycle(client: TestClient):
 
 def test_task_idempotency_returns_existing_task(client: TestClient):
     sender_id, sender_key = register_and_create_agent(client, "idempotent-owner", "sender")
-    worker_id, _ = register_and_create_agent(client, "idempotent-owner", "worker")
+    worker_id, _ = create_agent_and_key(client, "worker")
     payload = {
         "to_agent_id": worker_id,
         "instruction": "Do one thing",
