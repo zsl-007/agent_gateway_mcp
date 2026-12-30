@@ -4,8 +4,10 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import select
 
+from app.config import get_settings
 from app.core.security import hash_token
 from app.db import SessionLocal
 from app.models.agent import Agent, AgentKey
@@ -328,4 +330,18 @@ def archive_task(ctx: Context, task_id: str) -> dict:
         return serialize_task(db, archive_task_service(db, agent, task_id))
 
 
-mcp_http_app = AgentKeyAuthASGI(mcp.streamable_http_app())
+settings = get_settings()
+mcp_transport_security = TransportSecuritySettings(
+    enable_dns_rebinding_protection=True,
+    allowed_hosts=settings.mcp_allowed_hosts,
+    allowed_origins=settings.mcp_allowed_origins,
+)
+mcp_http_app = AgentKeyAuthASGI(
+    mcp.streamable_http_app(
+        streamable_http_path="/",
+        json_response=True,
+        stateless_http=True,
+        host=settings.app_host,
+        transport_security=mcp_transport_security,
+    )
+)
