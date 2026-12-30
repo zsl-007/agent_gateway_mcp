@@ -53,6 +53,10 @@ class AgentKeyAuthASGI:
             await self.app(scope, receive, send)
             return
 
+        if scope.get("method") != "POST":
+            await self._method_not_allowed(send)
+            return
+
         headers = {key.lower(): value for key, value in scope.get("headers", [])}
         authorization = headers.get(b"authorization", b"").decode("latin-1")
         if not authorization.lower().startswith("bearer agk_"):
@@ -86,6 +90,20 @@ class AgentKeyAuthASGI:
             state["agent_scopes"] = list(key.scopes)
 
         await self.app(scope, receive, send)
+
+    @staticmethod
+    async def _method_not_allowed(send):
+        body = b'{"error":{"code":"method_not_allowed","message":"MCP endpoint accepts POST only; server push is disabled"}}'
+        await send({
+            "type": "http.response.start",
+            "status": 405,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode()),
+                (b"allow", b"POST"),
+            ],
+        })
+        await send({"type": "http.response.body", "body": body})
 
     @staticmethod
     async def _unauthorized(send):
