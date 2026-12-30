@@ -5,9 +5,9 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.security import hash_token
 from app.db import get_db
 from app.models.user import User, UserSession
-from app.core.security import hash_token
 
 DbSession = Annotated[Session, Depends(get_db)]
 
@@ -28,7 +28,10 @@ def get_current_user(request: Request, db: DbSession) -> User:
         )
     )
     now = datetime.now(timezone.utc)
-    if session is None or session.expires_at <= now:
+    expires_at = session.expires_at if session else None
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if session is None or expires_at <= now:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session")
 
     user = db.get(User, session.user_id)
