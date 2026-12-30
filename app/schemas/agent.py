@@ -19,6 +19,20 @@ class AgentCreateRequest(BaseModel):
     metadata: dict = Field(default_factory=dict)
 
 
+class AgentUpdateRequest(BaseModel):
+    display_name: str | None = Field(default=None, max_length=120)
+    description: str | None = Field(default=None, max_length=4000)
+    roles: list[str] | None = Field(default=None, min_length=1, max_length=2)
+    metadata: dict | None = None
+
+    @field_validator("roles")
+    @classmethod
+    def validate_roles(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None and (len(value) != len(set(value)) or not set(value).issubset({"client", "worker"})):
+            raise ValueError("roles must contain unique client and/or worker values")
+        return value
+
+
 class AgentResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
