@@ -12,6 +12,7 @@ python -m venv .venv
 pip install -e '.[dev]'
 alembic upgrade head
 uvicorn app.main:app --reload
+python -m app.workers.main
 pytest
 ```
 
@@ -27,8 +28,10 @@ pytest
 - [x] 任务创建、幂等、同用户派发、Inbox/Outbox
 - [x] Claim、Lease、attempt、start、renew、progress、result
 - [x] 取消、重试、needs_input 恢复、归档
+- [x] Webhook 注册、secret 加密、事件持久化投递、HMAC 签名、重试 Worker
+- [x] PostgreSQL 迁移与 CI 基础验证
 - [ ] Agent 发现与跨用户授权
-- [ ] Webhook + Polling Worker
+- [ ] Webhook SSRF 深度加固、重放后台、端到端联调
 - [ ] MCP Streamable HTTP
 - [ ] 附件、原生管理后台
 - [ ] Docker Run 发布验收
