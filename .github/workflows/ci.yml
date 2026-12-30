@@ -35,6 +35,8 @@ jobs:
         run: pip install -e ".[dev]"
       - name: Check Python syntax
         run: python -m compileall -q app migrations tests
+      - name: Check operational shell scripts
+        run: for script in scripts/*.sh; do sh -n "$script"; done
       - name: Check dashboard JavaScript syntax
         run: node --check app/static/js/api.js && node --check app/static/js/auth.js && node --check app/static/js/app.js
       - name: Verify database migrations
