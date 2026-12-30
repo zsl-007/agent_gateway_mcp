@@ -9,6 +9,7 @@ from app.config import get_settings
 from app.core.security import create_session_token, hash_password, hash_token, verify_password
 from app.models.user import User, UserSession
 from app.schemas.auth import LoginRequest, RegisterRequest
+from app.services.audit import record_audit
 
 COOKIE_NAME = "ag_session"
 
@@ -25,6 +26,7 @@ def _issue_session(db: Session, user: User, response: Response) -> None:
             created_at=now,
         )
     )
+    record_audit(db, "user.session_created", "user", user.id, actor_user_id=user.id)
     db.commit()
     response.set_cookie(
         key=COOKIE_NAME,
@@ -48,6 +50,7 @@ def register_user(db: Session, payload: RegisterRequest, response: Response) -> 
     db.add(user)
     try:
         db.flush()
+        record_audit(db, "user.registered", "user", user.id, actor_user_id=user.id)
         _issue_session(db, user, response)
     except IntegrityError as exc:
         db.rollback()
@@ -59,6 +62,7 @@ def login_user(db: Session, payload: LoginRequest, response: Response) -> User:
     user = db.scalar(select(User).where(User.username == payload.username))
     if user is None or user.status != "active" or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
+    record_audit(db, "user.login", "user", user.id, actor_user_id=user.id)
     _issue_session(db, user, response)
     return user
 
@@ -68,5 +72,6 @@ def logout_user(db: Session, token: str | None, response: Response) -> None:
         session = db.scalar(select(UserSession).where(UserSession.token_hash == hash_token(token)))
         if session and session.revoked_at is None:
             session.revoked_at = datetime.now(timezone.utc)
+            record_audit(db, "user.logout", "user", session.user_id, actor_user_id=session.user_id)
             db.commit()
     response.delete_cookie(COOKIE_NAME, path="/")
