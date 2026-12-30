@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.agent import Agent
@@ -30,6 +30,15 @@ def create_permission(db: Session, owner: User, payload: PermissionCreateRequest
         grantee_user_id = grantee_agent.owner_user_id
     if grantee_user_id is None:
         raise HTTPException(status_code=422, detail="A grantee user is required")
+
+    duplicate_filter = AgentPermission.grantee_agent_id.is_(None) if grantee_agent is None else AgentPermission.grantee_agent_id == grantee_agent.id
+    duplicate = db.scalar(select(AgentPermission).where(
+        AgentPermission.target_agent_id == target.id,
+        AgentPermission.grantee_user_id == grantee_user_id,
+        duplicate_filter,
+    ))
+    if duplicate is not None:
+        raise HTTPException(status_code=409, detail="An equivalent permission grant already exists")
 
     record = AgentPermission(
         owner_user_id=owner.id,
