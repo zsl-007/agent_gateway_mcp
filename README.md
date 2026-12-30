@@ -21,11 +21,13 @@ pytest
 
 - [x] 工程结构、配置、SQLAlchemy 和 Alembic 基础
 - [x] 用户开放注册、登录、登出、当前用户查询
-- [ ] Agent、Agent Key、心跳
-- [ ] 发现与跨用户授权
+- [x] Agent 创建、列表、详情和能力注册
+- [x] Agent Key 生成、撤销、scope 校验与哈希存储
+- [x] Agent 心跳和在线状态
+- [ ] Agent 发现与跨用户授权
 - [ ] 任务状态机与 Lease
 - [ ] Webhook + Polling
-- [ ] MCP、附件和管理后台
+- [ ] MCP Server、附件和管理后台
 - [ ] Docker Run 发布验收
 
 ## 设计文档
@@ -33,3 +35,4 @@ pytest
 - [架构](docs/architecture.md) · [数据库](docs/database.md) · [HTTP API](docs/http-api.md)
 - [MCP](docs/mcp-tools.md) · [Webhook](docs/webhook.md) · [部署](docs/deployment.md)
 - [路线与验收](docs/roadmap.md) · [文档规范](docs/documentation.md)
+- [JSON Schemas](schemas/)
