@@ -39,3 +39,5 @@ jobs:
         run: alembic upgrade head
       - name: Run test suite
         run: pytest -q
+      - name: Build Docker image
+        run: docker build -t agent-gateway:ci .
