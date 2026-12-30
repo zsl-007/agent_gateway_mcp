@@ -77,6 +77,12 @@ async def test_mcp_streamable_http_auth_tools_and_no_server_push(monkeypatch):
                     headers={"Content-Type": "application/json", "Accept": "application/json"},
                 )
                 assert denied.status_code == 401
+                invalid_key = await client.post(
+                    "/mcp/",
+                    json={"jsonrpc": "2.0", "id": 10, "method": "initialize", "params": {}},
+                    headers={**headers, "Authorization": "Bearer agk_invalid"},
+                )
+                assert invalid_key.status_code == 401
 
                 initialized = await client.post(
                     "/mcp/",
