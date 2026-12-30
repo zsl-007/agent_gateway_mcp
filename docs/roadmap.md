@@ -7,8 +7,8 @@
 - [x] M2 Agent private/public 可见性、按名称/能力发现、用户/Agent 级授权、task:send/read/cancel 权限校验与撤销。
 - [~] M3 任务状态机、原子领取、Lease、attempt、结果、重试、归档（基础 HTTP/API 与数据库已实现，持续补齐边界条件）。
 - [~] M4 Webhook 注册、加密 Secret、HMAC 签名、持久化投递、重试 Worker 已实现；SSRF 网络层防护、投递死信管理和端到端联调待完成。
-- [~] M5 MCP Streamable HTTP 已挂载并实现核心任务工具；工具端到端协议测试、完整工具目录与客户端联调待完成。
-- [ ] M6 附件和原生管理后台。
+- [~] M5 MCP Streamable HTTP 已挂载并实现核心任务工具；真实客户端联调和完整工具目录待完成。
+- [~] M6 原生 HTML/CSS/JS 管理后台、用户/Agent/任务/授权/Webhook/事件页面已建立；审计日志、系统设置和更多管理操作待完成。
 - [ ] M7 Dockerfile、docker run、迁移、备份恢复。
 - [ ] M8 Hermes/Codex/WorkBuddy 联调和发布。
 
@@ -49,11 +49,12 @@
 
 ## 当前已实现 API
 
-- Auth：POST /auth/register、POST /auth/login、POST /auth/logout、GET /auth/me
+- Auth：注册、登录、登出、当前用户
 - Agent：创建/列表/详情/更新、心跳、Key 管理、discover
 - Permission：创建/列表/撤销授权
 - Task：创建、列表、inbox/outbox、claim、start、renew、progress、result、cancel、retry、resume、archive
 - Webhook：注册、列表、禁用、delivery 状态查询
+- Admin：overview、任务/事件列表、管理员用户列表与启停
 - MCP：/mcp/，核心任务、发现和心跳工具
 
 ## 开发质量门禁
