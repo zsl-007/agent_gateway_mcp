@@ -26,11 +26,12 @@ Base path: `/api/v1`。JSON UTF-8。时间采用 ISO-8601。用户会话用于�
 | GET | /agents/{agent_id} | Agent 详情（仅 Owner） |
 | PATCH | /agents/{agent_id} | 更新 display_name、description、roles、metadata |
 | POST | /agents/{agent_id}/heartbeat | Agent Key 心跳 |
+| POST | /agents/discover | 按名称/能力发现当前可见 Agent |
 | POST | /agents/{agent_id}/keys | 生成 Agent Key |
 | GET | /agents/{agent_id}/keys | 列出 Key 元数据 |
 | DELETE | /agents/{agent_id}/keys/{key_id} | 撤销 Key |
 
-Agent 创建字段：agent_name、display_name、description、roles、capabilities、metadata。角色只能是 client/worker。Key 明文只在创建响应返回一次，数据库只保存 SHA-256 哈希。当前默认 scope：agent:read、agent:heartbeat、task:send、task:receive、task:read、task:cancel。
+Agent 创建字段：agent_name、display_name、description、roles、capabilities、metadata、visibility（private/public，默认 private）。公开可发现不代表允许派发任务。角色只能是 client/worker。Key 明文只在创建响应返回一次，数据库只保存 SHA-256 哈希。当前默认 scope：agent:read、agent:heartbeat、task:send、task:receive、task:read、task:cancel。
 
 Agent discovery 与跨用户授权接口尚未实现，属于 M2。
 
