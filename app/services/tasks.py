@@ -21,8 +21,8 @@ def serialize_task(db: Session, task: Task) -> dict:
     return {
         "task_id": task.task_id,
         "clientid": task.client_id,
-        "from_agent_id": sender.agent_id if sender else str(task.from_agent_id),
-        "to_agent_id": target.agent_id if target else str(task.to_agent_id),
+        "from": {"agent_id": sender.agent_id if sender else str(task.from_agent_id)},
+        "to": {"agent_id": target.agent_id if target else str(task.to_agent_id)},
         "instruction": task.instruction,
         "status": task.status,
         "priority": task.priority,
