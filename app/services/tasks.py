@@ -232,7 +232,10 @@ def renew_task_lease(db: Session, agent: Agent, task_id: str, lease_token: str) 
     task = get_task_for_agent(db, agent, task_id)
     attempt = _get_valid_attempt(db, agent, task, lease_token)
     now = datetime.now(timezone.utc)
-    execution_deadline = attempt.started_at + timedelta(seconds=task.timeout_seconds)
+    attempt_started_at = attempt.started_at
+    if attempt_started_at.tzinfo is None:
+        attempt_started_at = attempt_started_at.replace(tzinfo=timezone.utc)
+    execution_deadline = attempt_started_at + timedelta(seconds=task.timeout_seconds)
     task.lease_until = min(now + timedelta(seconds=DEFAULT_LEASE_SECONDS), execution_deadline)
     attempt.heartbeat_at = now
     db.commit()
