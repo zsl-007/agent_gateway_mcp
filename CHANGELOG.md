@@ -12,3 +12,6 @@
 - M4：Webhook 注册/禁用/投递记录 API，Secret Fernet 加密，HMAC-SHA256 签名，URL/公网 DNS 校验，禁用重定向。
 - M4：持久化 webhook delivery 队列、指数退避重试、独立 Docker Worker 入口及签名/SSRF/secret 管理测试。
 - CI 已通过 PostgreSQL 16 Alembic 全量迁移、Python compile 和 pytest。
+
+- M2：Agent private/public visibility、Agent discover API、用户/Agent 级权限授予与撤销；按 agent:discover/task:send/task:read/task:cancel 独立校验。
+- M2：跨用户派发授权、发现与发送权限分离、公开发现不自动授权派发；新增权限隔离集成测试。
