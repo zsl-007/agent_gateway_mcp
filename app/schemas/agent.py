@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class CapabilityInput(BaseModel):
@@ -35,6 +35,14 @@ class AgentResponse(BaseModel):
 class AgentKeyCreateRequest(BaseModel):
     scopes: list[str] = Field(default_factory=lambda: ["agent:read", "agent:heartbeat", "task:send", "task:receive"])
     expires_at: datetime | None = None
+
+    @field_validator("scopes")
+    @classmethod
+    def validate_scopes(cls, value: list[str]) -> list[str]:
+        allowed = {"agent:read", "agent:heartbeat", "task:send", "task:receive", "task:read", "task:cancel"}
+        if not value or len(value) != len(set(value)) or not set(value).issubset(allowed):
+            raise ValueError("scopes must be unique supported Agent scopes")
+        return value
 
 
 class AgentKeyCreatedResponse(BaseModel):
