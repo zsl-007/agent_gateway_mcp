@@ -4,7 +4,7 @@
 
 - [x] M0 工程基础、架构/协议/数据库文档、CI 质量门禁。
 - [x] M1 用户开放注册/登录、Agent 创建与更新、Agent Key、Scope 校验、心跳。
-- [ ] M2 Agent 发现、跨用户授权（任务派发目前明确拒绝跨用户请求）。
+- [x] M2 Agent private/public 可见性、按名称/能力发现、用户/Agent 级授权、task:send/read/cancel 权限校验与撤销。
 - [~] M3 任务状态机、原子领取、Lease、attempt、结果、重试、归档（基础 HTTP/API 与数据库已实现，正在验证和补齐边界条件）。
 - [~] M4 Webhook 注册、加密 Secret、HMAC 签名、持久化投递、重试 Worker 已实现；SSRF 网络层防护、投递死信管理和端到端联调待完成。
 - [ ] M5 MCP Streamable HTTP、共享 Service。
