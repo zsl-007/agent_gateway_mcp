@@ -151,9 +151,13 @@ def _expire_agent_leases(db: Session, agent: Agent, now: datetime) -> None:
             task.status = "failed"
             task.finished_at = now
             _record_event(db, task, "task.failed", agent, {"reason": "lease_expired", "attempt_count": task.attempt_count})
+            sender = db.get(Agent, task.from_agent_id)
+            if sender is not None:
+                enqueue_agent_event(db, sender, "task.result_submitted", {"task_id": task.task_id, "status": "failed"})
         else:
             task.status = "queued"
             _record_event(db, task, "task.requeued", agent, {"reason": "lease_expired"})
+            enqueue_agent_event(db, agent, "task.available", {"task_id": task.task_id, "target_agent_id": agent.agent_id})
     db.flush()
 
 
@@ -167,6 +171,9 @@ def claim_next_task(db: Session, agent: Agent) -> dict | None:
         task.status = "expired"
         task.finished_at = now
         _record_event(db, task, "task.expired", agent, {"reason": "deadline"})
+        sender = db.get(Agent, task.from_agent_id)
+        if sender is not None:
+            enqueue_agent_event(db, sender, "task.result_submitted", {"task_id": task.task_id, "status": "expired"})
     task = db.scalar(
         select(Task).where(
             Task.to_agent_id == agent.id,
