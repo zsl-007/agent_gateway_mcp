@@ -78,6 +78,8 @@ class AgentKeyAuthASGI:
             if agent is None or agent.status == "disabled":
                 await self._unauthorized(send)
                 return
+            key.last_used_at = now
+            db.commit()
             state = scope.setdefault("state", {})
             state["agent_uuid"] = str(agent.id)
             state["agent_id"] = agent.agent_id
