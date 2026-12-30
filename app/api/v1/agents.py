@@ -83,7 +83,7 @@ def delete_key(agent_id: str, key_id: uuid.UUID, user: CurrentUser, db: DbSessio
 
 @router.post("/{agent_id}/heartbeat", response_model=AgentResponse)
 def agent_heartbeat(
-    agent_id: str, agent: Agent = Depends(require_agent_scope("agent:heartbeat")), db: DbSession = None
+    agent_id: str, db: DbSession, agent: Agent = Depends(require_agent_scope("agent:heartbeat"))
 ) -> Agent:
     if agent.agent_id != agent_id:
         raise HTTPException(status_code=403, detail="Agent Key does not match path Agent")
