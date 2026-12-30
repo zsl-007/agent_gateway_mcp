@@ -229,6 +229,7 @@
 
   document.querySelectorAll(".nav-link").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
   document.querySelectorAll("[data-go]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.go)));
+  $("#key-close").addEventListener("click", () => $("#key-dialog").close());
   $("#logout-button").addEventListener("click", async () => {
     try { await gatewayApi("/auth/logout", { method: "POST" }); } finally { window.location.assign("/login"); }
   });
