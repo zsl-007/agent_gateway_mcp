@@ -21,6 +21,7 @@ def create_agent(db: Session, owner: User, payload: AgentCreateRequest) -> Agent
         display_name=payload.display_name,
         description=payload.description,
         status="offline",
+        visibility=payload.visibility,
         roles=payload.roles,
         metadata_json=payload.metadata,
     )
@@ -51,7 +52,7 @@ def get_owned_agent(db: Session, owner: User, agent_id: str) -> Agent:
 
 
 def update_agent(db: Session, agent: Agent, changes: dict) -> Agent:
-    for field in ("display_name", "description", "roles"):
+    for field in ("display_name", "description", "roles", "visibility"):
         if field in changes:
             setattr(agent, field, changes[field])
     if "metadata" in changes:
