@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     session_ttl_hours: int = 168
     cookie_secure: bool = True
     storage_path: Path = Path("/data")
+    mcp_allowed_hosts: list[str] = Field(default_factory=lambda: ["localhost:*", "127.0.0.1:*", "[::1]:*"])
+    mcp_allowed_origins: list[str] = Field(default_factory=lambda: ["http://localhost:*", "http://127.0.0.1:*", "http://[::1]:*"])
 
 
 @lru_cache
