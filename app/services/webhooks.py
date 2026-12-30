@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.webhook_security import decrypt_webhook_secret, encrypt_webhook_secret, sign_webhook, validate_webhook_url
 from app.models.agent import Agent
 from app.models.webhook import AgentWebhook, WebhookDelivery
+from app.models.user import User
 from app.schemas.webhook import WebhookCreateRequest
 
 MAX_DELIVERY_ATTEMPTS = 8
@@ -123,6 +124,12 @@ def deliver_due_webhooks(db: Session, limit: int = 20) -> int:
         if webhook is None or not webhook.enabled:
             delivery.status = "failed"
             delivery.last_error = "Webhook is disabled or no longer exists"
+            continue
+        owner_agent = db.get(Agent, webhook.agent_id)
+        owner = db.get(User, owner_agent.owner_user_id) if owner_agent else None
+        if owner is None or owner.status != "active":
+            delivery.status = "failed"
+            delivery.last_error = "Webhook owner account is unavailable"
             continue
 
         delivery.attempt_count += 1
