@@ -14,6 +14,7 @@ from app.models.agent import Agent
 from app.models.webhook import AgentWebhook, WebhookDelivery
 from app.models.user import User
 from app.schemas.webhook import WebhookCreateRequest
+from app.services.audit import record_audit
 
 MAX_DELIVERY_ATTEMPTS = 8
 MAX_DELIVERY_BATCH = 50
@@ -30,6 +31,8 @@ def create_webhook(db: Session, agent: Agent, payload: WebhookCreateRequest) -> 
         enabled=True,
     )
     db.add(webhook)
+    db.flush()
+    record_audit(db, "webhook.created", "agent_webhook", webhook.id, actor_user_id=agent.owner_user_id, details={"agent_id": agent.agent_id, "url_host": webhook.url.split("/")[2]})
     db.commit()
     db.refresh(webhook)
     return webhook, secret
@@ -49,6 +52,7 @@ def disable_webhook(db: Session, agent: Agent, webhook_id: uuid.UUID) -> None:
     if webhook is None:
         raise HTTPException(status_code=404, detail="Webhook not found")
     webhook.enabled = False
+    record_audit(db, "webhook.disabled", "agent_webhook", webhook.id, actor_user_id=agent.owner_user_id)
     db.commit()
 
 
