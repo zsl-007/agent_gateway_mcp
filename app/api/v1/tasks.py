@@ -1,0 +1,172 @@
+from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+
+from app.dependencies import DbSession, require_agent_scope
+from app.models.agent import Agent
+from app.models.task import Task, TaskResult
+from app.schemas.task import (
+    TaskClaimResponse,
+    TaskCreateRequest,
+    TaskLeaseRequest,
+    TaskResponse,
+    TaskResultRequest,
+)
+from app.services.tasks import (
+    archive_task,
+    cancel_task,
+    claim_next_task,
+    create_task,
+    get_task_for_agent,
+    list_agent_tasks,
+    renew_task_lease,
+    retry_task,
+    serialize_task,
+    start_task,
+    submit_task_result,
+)
+
+router = APIRouter(prefix="/tasks", tags=["tasks"])
+
+
+@router.post("", response_model=TaskResponse, status_code=201)
+def send_task(
+    payload: TaskCreateRequest,
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:send")),
+) -> dict:
+    task = create_task(db, agent, payload)
+    return serialize_task(db, task)
+
+
+@router.get("", response_model=list[TaskResponse])
+def list_tasks(
+    db: DbSession,
+    status: str | None = Query(default=None),
+    agent: Agent = Depends(require_agent_scope("task:read")),
+) -> list[dict]:
+    return [serialize_task(db, task) for task in list_agent_tasks(db, agent, status)]
+
+
+@router.get("/inbox", response_model=list[TaskResponse])
+def inbox(
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:receive")),
+) -> list[dict]:
+    return [serialize_task(db, task) for task in list_agent_tasks(db, agent, "queued") if task.to_agent_id == agent.id]
+
+
+@router.get("/outbox", response_model=list[TaskResponse])
+def outbox(
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:read")),
+) -> list[dict]:
+    tasks = list_agent_tasks(db, agent)
+    return [serialize_task(db, task) for task in tasks if task.from_agent_id == agent.id and task.status in {"done", "failed", "needs_input"}]
+
+
+@router.post("/claim", response_model=TaskClaimResponse | None)
+def claim(
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:receive")),
+) -> dict | None:
+    claimed = claim_next_task(db, agent)
+    if claimed is None:
+        return None
+    return {
+        "task": serialize_task(db, claimed["task"]),
+        "attempt_id": claimed["attempt"].id,
+        "attempt_number": claimed["attempt"].attempt_number,
+        "lease_token": claimed["lease_token"],
+        "lease_until": claimed["lease_until"],
+    }
+
+
+@router.get("/{task_id}", response_model=TaskResponse)
+def get_task(
+    task_id: str,
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:read")),
+) -> dict:
+    return serialize_task(db, get_task_for_agent(db, agent, task_id))
+
+
+@router.post("/{task_id}/start", response_model=TaskResponse)
+def start(
+    task_id: str,
+    payload: TaskLeaseRequest,
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:receive")),
+) -> dict:
+    return serialize_task(db, start_task(db, agent, task_id, payload.lease_token))
+
+
+@router.post("/{task_id}/renew")
+def renew(
+    task_id: str,
+    payload: TaskLeaseRequest,
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:receive")),
+) -> dict:
+    return {"task_id": task_id, "lease_until": renew_task_lease(db, agent, task_id, payload.lease_token)}
+
+
+@router.post("/{task_id}/result", response_model=TaskResponse)
+def result(
+    task_id: str,
+    payload: TaskResultRequest,
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:receive")),
+) -> dict:
+    return serialize_task(db, submit_task_result(db, agent, task_id, payload))
+
+
+@router.get("/{task_id}/result")
+def get_result(
+    task_id: str,
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:read")),
+) -> dict:
+    task = get_task_for_agent(db, agent, task_id)
+    result = db.scalar(select(TaskResult).where(TaskResult.task_id == task.id).order_by(TaskResult.created_at.desc()))
+    if result is None:
+        raise HTTPException(status_code=404, detail="Task result not found")
+    return {
+        "task_id": task.task_id,
+        "attempt_id": result.attempt_id,
+        "status": result.status,
+        "result": result.result_data,
+        "error": result.error_data,
+        "input_request": result.input_request,
+        "artifacts": result.artifacts,
+        "created_at": result.created_at,
+    }
+
+
+@router.post("/{task_id}/cancel", response_model=TaskResponse)
+def cancel(
+    task_id: str,
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:cancel")),
+) -> dict:
+    return serialize_task(db, cancel_task(db, agent, task_id))
+
+
+@router.post("/{task_id}/retry", response_model=TaskResponse)
+def retry(
+    task_id: str,
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:send")),
+) -> dict:
+    return serialize_task(db, retry_task(db, agent, task_id))
+
+
+@router.post("/{task_id}/archive", response_model=TaskResponse)
+def archive(
+    task_id: str,
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:read")),
+) -> dict:
+    return serialize_task(db, archive_task(db, agent, task_id))
