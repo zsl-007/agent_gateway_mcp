@@ -118,3 +118,32 @@ def test_agent_key_scope_is_enforced(client: TestClient):
         headers={"Authorization": f"Bearer {key_response.json()['key']}"},
     )
     assert response.status_code == 403
+
+
+
+def test_owner_can_disable_and_reenable_agent(client: TestClient):
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={"username": "disable-owner", "password": "a-long-test-password"},
+    )
+    assert registered.status_code == 201
+    created = client.post("/api/v1/agents", json={"agent_name": "switchable"})
+    agent_id = created.json()["agent_id"]
+    key = client.post(f"/api/v1/agents/{agent_id}/keys", json={}).json()["key"]
+
+    disabled = client.patch(f"/api/v1/agents/{agent_id}", json={"status": "disabled"})
+    assert disabled.status_code == 200
+    rejected = client.post(
+        f"/api/v1/agents/{agent_id}/heartbeat",
+        headers={"Authorization": f"Bearer {key}"},
+    )
+    assert rejected.status_code == 401
+
+    enabled = client.patch(f"/api/v1/agents/{agent_id}", json={"status": "offline"})
+    assert enabled.status_code == 200
+    heartbeat = client.post(
+        f"/api/v1/agents/{agent_id}/heartbeat",
+        headers={"Authorization": f"Bearer {key}"},
+    )
+    assert heartbeat.status_code == 200
+    assert heartbeat.json()["status"] == "online"
