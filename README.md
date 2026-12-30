@@ -23,7 +23,7 @@ pytest
 ## 当前实现进度
 
 - [x] 用户开放注册、登录、登出、会话认证
-- [x] Agent 创建、更新、能力、Key、Scope、心跳
+- [x] Agent 创建、更新、能力、Key、Scope、心跳与 90 秒默认离线检测
 - [x] Agent 发现与跨用户授权
 - [x] 任务创建、幂等、claim、Lease、attempt、结果、取消、重试、恢复、归档
 - [x] Webhook 注册、secret 加密、持久化投递、签名、重试 Worker
