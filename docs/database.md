@@ -43,6 +43,7 @@ erDiagram
 - owner_user_id FK users
 - agent_name TEXT；display_name TEXT；description TEXT
 - status TEXT（offline/online/disabled）
+- visibility TEXT（private/public，默认 private）
 - roles JSONB；metadata JSONB
 - last_heartbeat_at、created_at、updated_at
 
