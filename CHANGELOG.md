@@ -20,3 +20,5 @@
 - M6：新增 audit_logs 持久化审计表、用户/Agent/Key/权限/Webhook/管理员操作记录及按用户隔离的审计查询 API。
 
 - M1：Worker 增加心跳超时扫描，默认 90 秒未心跳标记 Agent offline，并记录审计事件。
+
+- M1：Agent 所有者可禁用/重新启用 Agent；禁用后 Agent Key HTTP/MCP 认证立即拒绝。
