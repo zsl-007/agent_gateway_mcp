@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.dependencies import CurrentUser, DbSession, require_agent_scope
 from app.models.agent import Agent
+from app.schemas.permission import AgentDiscoverRequest
+from app.services.permissions import discover_agents
 from app.schemas.agent import (
     AgentCreateRequest,
     AgentKeyCreateRequest,
@@ -37,6 +39,15 @@ def create(payload: AgentCreateRequest, user: CurrentUser, db: DbSession) -> Age
 @router.get("", response_model=list[AgentResponse])
 def list_mine(user: CurrentUser, db: DbSession) -> list[Agent]:
     return list_agents(db, user)
+
+
+@router.post("/discover", response_model=list[AgentResponse])
+def discover(
+    payload: AgentDiscoverRequest,
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("agent:discover")),
+) -> list[Agent]:
+    return discover_agents(db, agent, payload.query, payload.capability, payload.limit)
 
 
 @router.get("/{agent_id}", response_model=AgentResponse)
