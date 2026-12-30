@@ -26,6 +26,7 @@ def logout(request: Request, response: Response, db: DbSession) -> Response:
     if not token and authorization.lower().startswith("bearer "):
         token = authorization[7:].strip()
     logout_user(db, token, response)
+    response.status_code = 204
     return response
 
 
