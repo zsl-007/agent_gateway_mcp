@@ -1,6 +1,6 @@
 # Docker Run 部署与运维
 
-V1 使用 Dockerfile 构建镜像，使用 docker run 启动；不要求 Docker Compose。PostgreSQL 可由独立容器或外部托管数据库提供。生产环境推荐独立数据库容器/服务，数据库不映射公网端口。
+V1 使用 Dockerfile 构建镜像，使用 docker run 启动；不要求 Docker Compose。PostgreSQL 可由独立容器或外部托管数据库提供。
 
 ## 构建
 
@@ -8,7 +8,7 @@ V1 使用 Dockerfile 构建镜像，使用 docker run 启动；不要求 Docker 
 docker build -t agent-gateway:0.1.0 .
 ```
 
-## 建立网络和数据库容器（示例）
+## 建立网络和数据库
 
 ```bash
 docker network create agent-gateway-net
@@ -41,34 +41,36 @@ docker run -d --name agent-gateway \
   agent-gateway:0.1.0
 ```
 
-实际镜像入口、环境变量名和迁移命令以实现发布时的 `.env.example`、CLI help 为准；此文档示例不得替代代码配置定义。
+Gateway 入口默认执行 `alembic upgrade head`，迁移失败时容器启动失败。首次启动前应先备份数据库。
 
 ## Worker
+
+Worker 使用同一镜像，单独运行 Webhook 投递进程。它必须使用与 Gateway 相同的数据库、APP_SECRET_KEY 和数据卷：
 
 ```bash
 docker run -d --name agent-gateway-worker \
   --network agent-gateway-net \
   --restart unless-stopped \
+  -e RUN_MIGRATIONS=0 \
   -e DATABASE_URL='postgresql+psycopg://agent_gateway:...@agent-gateway-postgres:5432/agent_gateway' \
   -e APP_SECRET_KEY='与 Gateway 相同的密钥' \
+  -e WEBHOOK_WORKER_POLL_SECONDS=2 \
   -v agent-gateway-data:/data \
   agent-gateway:0.1.0 python -m app.workers.main
 ```
 
-Gateway 与 Worker 使用同一镜像，独立进程；可按负载扩展 Worker 数量。
-
-## 初始化和迁移
-
-部署前执行 Alembic migration；首次管理员通过一次性 CLI 初始化，不允许公开注册接口创建管理员。迁移必须可观测，失败时停止启动并提供明确日志。
+只有 Gateway 负责执行数据库迁移，避免多个 Worker 容器同时运行 Alembic。Worker 可横向扩容，使用数据库 `FOR UPDATE SKIP LOCKED` 竞争领取投递记录。
 
 ## 持久化、备份和恢复
 
 - PostgreSQL 数据卷定期备份。
 - 附件目录独立备份，并与数据库备份保持一致性窗口。
 - 定期执行恢复演练。
-- 升级前备份，先迁移再切换应用版本；记录回滚步骤。
+- 升级前备份，记录迁移结果和回滚步骤。
 - 容器可销毁重建，数据不能依赖容器可写层。
 
 ## 生产检查
 
 HTTPS 反向代理、请求体/上传限制、限流、非 root 用户、只读根文件系统（允许挂载数据目录）、健康检查、日志轮转、时钟同步、密钥轮换、数据库最小权限。仅暴露反向代理端口。
+
+Webhook Worker 访问外部目标时，部署层还必须配置出站网络策略，阻止访问 loopback、私网、link-local、云元数据地址及内部管理网段。应用层会验证 URL、解析地址并禁用 HTTP 重定向，但不能代替网络层 egress 防护。
