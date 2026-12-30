@@ -48,6 +48,14 @@ class AgentUpdateRequest(BaseModel):
     roles: list[str] | None = Field(default=None, min_length=1, max_length=2)
     metadata: dict | None = None
     visibility: str | None = None
+    status: str | None = None
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, value: str | None) -> str | None:
+        if value is not None and value not in {"offline", "disabled"}:
+            raise ValueError("status can only be set to offline or disabled")
+        return value
 
     @field_validator("visibility")
     @classmethod
