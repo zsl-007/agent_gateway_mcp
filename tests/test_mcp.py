@@ -23,7 +23,8 @@ def test_mcp_streamable_http_requires_agent_key():
 
 
 def test_mcp_endpoint_does_not_offer_sse_or_server_push():
-    with TestClient(app) as client:
-        response = client.get("/mcp/")
+    client = TestClient(app)
+    response = client.get("/mcp/")
+    client.close()
     assert response.status_code == 405
     assert response.headers["allow"] == "POST"
