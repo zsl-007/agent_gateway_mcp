@@ -78,6 +78,27 @@ docker run -d --name agent-gateway-worker \
 
 ## 持久化、备份和恢复
 
+仓库提供 `scripts/backup_postgres.sh`、`scripts/restore_postgres.sh`、`scripts/backup_storage.sh`、`scripts/restore_storage.sh`。这些脚本使用 PostgreSQL 标准工具和 tar，不绑定 Docker Compose。
+
+PostgreSQL 备份示例（在有 pg_dump 的运维主机执行）：
+
+```bash
+export PGHOST=database.example.internal PGPORT=5432 PGDATABASE=agent_gateway PGUSER=agent_gateway
+export PGPASSWORD='从 Secret Manager 注入'
+export BACKUP_DIR=/srv/backups/agent-gateway
+sh scripts/backup_postgres.sh
+```
+
+附件卷备份示例（在 Gateway/Worker 数据卷挂载主机执行）：
+
+```bash
+export STORAGE_PATH=/srv/agent-gateway-data
+export BACKUP_DIR=/srv/backups/agent-gateway
+sh scripts/backup_storage.sh
+```
+
+恢复前停止 Gateway 和 Worker，确保数据库与附件备份来自同一时间窗口。恢复 PostgreSQL 需设置 `CONFIRM_RESTORE=YES`；恢复附件目录要求目标目录为空。恢复完成后检查 SHA-256、启动 Gateway/Worker，并抽样下载历史附件。恢复脚本会校验存在的 checksum 文件。
+
 - PostgreSQL 数据卷定期备份。
 - 附件目录独立备份，并与数据库备份保持一致性窗口。
 - 定期执行恢复演练。
