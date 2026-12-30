@@ -1,0 +1,136 @@
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db import get_db
+from app.main import app
+from app.models.base import Base
+
+
+@pytest.fixture()
+def client():
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    testing_session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    Base.metadata.create_all(engine)
+
+    def override_get_db():
+        db = testing_session()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as test_client:
+        yield test_client
+    app.dependency_overrides.clear()
+    Base.metadata.drop_all(engine)
+    engine.dispose()
+
+
+def register(client: TestClient, username: str) -> dict:
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"username": username, "password": "a-long-test-password"},
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+def create_agent(client: TestClient, name: str) -> tuple[str, str]:
+    response = client.post("/api/v1/agents", json={"agent_name": name})
+    assert response.status_code == 201, response.text
+    agent_id = response.json()["agent_id"]
+    key = client.post(f"/api/v1/agents/{agent_id}/keys", json={})
+    assert key.status_code == 201
+    return agent_id, key.json()["key"]
+
+
+def test_cross_user_discovery_and_dispatch_require_explicit_grants(client: TestClient):
+    owner = register(client, "agent-owner")
+    target_id, _ = create_agent(client, "private-target")
+
+    client.post("/api/v1/auth/logout")
+    grantee = register(client, "agent-grantee")
+    sender_id, sender_key = create_agent(client, "grantee-sender")
+
+    discovery_before = client.post(
+        "/api/v1/agents/discover",
+        headers={"Authorization": f"Bearer {sender_key}"},
+        json={"query": "private-target"},
+    )
+    assert discovery_before.status_code == 200
+    assert discovery_before.json() == []
+
+    denied = client.post(
+        "/api/v1/tasks",
+        headers={"Authorization": f"Bearer {sender_key}"},
+        json={"to_agent_id": target_id, "instruction": "Not authorized yet"},
+    )
+    assert denied.status_code == 403
+
+    client.post("/api/v1/auth/logout")
+    login_owner = client.post(
+        "/api/v1/auth/login",
+        json={"username": "agent-owner", "password": "a-long-test-password"},
+    )
+    assert login_owner.status_code == 200
+    grant = client.post(
+        "/api/v1/permissions",
+        json={
+            "target_agent_id": target_id,
+            "grantee_user_id": grantee["id"],
+            "permissions": ["agent:discover", "task:send"],
+        },
+    )
+    assert grant.status_code == 201, grant.text
+    permission_id = grant.json()["permission_id"]
+
+    client.post("/api/v1/auth/logout")
+    login_grantee = client.post(
+        "/api/v1/auth/login",
+        json={"username": "agent-grantee", "password": "a-long-test-password"},
+    )
+    assert login_grantee.status_code == 200
+
+    discovery_after = client.post(
+        "/api/v1/agents/discover",
+        headers={"Authorization": f"Bearer {sender_key}"},
+        json={"query": "private-target"},
+    )
+    assert discovery_after.status_code == 200
+    assert [item["agent_id"] for item in discovery_after.json()] == [target_id]
+
+    allowed = client.post(
+        "/api/v1/tasks",
+        headers={"Authorization": f"Bearer {sender_key}"},
+        json={"to_agent_id": target_id, "instruction": "Authorized dispatch"},
+    )
+    assert allowed.status_code == 201, allowed.text
+
+    client.post("/api/v1/auth/logout")
+    client.post(
+        "/api/v1/auth/login",
+        json={"username": "agent-owner", "password": "a-long-test-password"},
+    )
+    revoked = client.delete(f"/api/v1/permissions/{permission_id}")
+    assert revoked.status_code == 204
+
+    client.post("/api/v1/auth/logout")
+    client.post(
+        "/api/v1/auth/login",
+        json={"username": "agent-grantee", "password": "a-long-test-password"},
+    )
+    discovery_after_revoke = client.post(
+        "/api/v1/agents/discover",
+        headers={"Authorization": f"Bearer {sender_key}"},
+        json={"query": "private-target"},
+    )
+    assert discovery_after_revoke.status_code == 200
+    assert discovery_after_revoke.json() == []
