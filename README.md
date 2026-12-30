@@ -30,7 +30,7 @@ pytest
 - [x] 取消、重试、needs_input 恢复、归档
 - [x] Webhook 注册、secret 加密、事件持久化投递、HMAC 签名、重试 Worker
 - [x] PostgreSQL 迁移与 CI 基础验证
-- [ ] Agent 发现与跨用户授权
+- [x] Agent 发现与跨用户授权
 - [ ] Webhook SSRF 深度加固、重放后台、端到端联调
 - [ ] MCP Streamable HTTP
 - [ ] 附件、原生管理后台
