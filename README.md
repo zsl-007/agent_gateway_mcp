@@ -2,9 +2,9 @@
 
 多用户、多 Agent 任务协作网关。V1 规格文档见 [docs](docs/)。
 
-## 本地开发（当前阶段）
+## 本地开发
 
-Python 3.12+ 和 PostgreSQL。复制 `.env.example` 为 `.env`，设置强随机 `APP_SECRET_KEY` 和数据库连接。
+Python 3.12+ 和 PostgreSQL 16。复制 `.env.example` 为 `.env`，设置强随机 `APP_SECRET_KEY` 和数据库连接。
 
 ```bash
 python -m venv .venv
@@ -21,13 +21,16 @@ pytest
 
 - [x] 工程结构、配置、SQLAlchemy 和 Alembic 基础
 - [x] 用户开放注册、登录、登出、当前用户查询
-- [x] Agent 创建、列表、详情和能力注册
-- [x] Agent Key 生成、撤销、scope 校验与哈希存储
-- [x] Agent 心跳和在线状态
+- [x] Agent 创建、更新、列表、详情、能力注册
+- [x] Agent Key 生成、撤销、Scope 校验与哈希存储
+- [x] Agent 心跳
+- [x] 任务创建、幂等、同用户派发、Inbox/Outbox
+- [x] Claim、Lease、attempt、start、renew、progress、result
+- [x] 取消、重试、needs_input 恢复、归档
 - [ ] Agent 发现与跨用户授权
-- [ ] 任务状态机与 Lease
-- [ ] Webhook + Polling
-- [ ] MCP Server、附件和管理后台
+- [ ] Webhook + Polling Worker
+- [ ] MCP Streamable HTTP
+- [ ] 附件、原生管理后台
 - [ ] Docker Run 发布验收
 
 ## 设计文档
