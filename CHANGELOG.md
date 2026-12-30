@@ -16,3 +16,5 @@
 
 - M6：原生管理后台首页/登录页、CSS/JS 分离、用户工作区概览、Agent/Key、任务、授权、Webhook、事件日志与管理员用户管理 API。
 - M6：增加 TaskArtifact 元数据、25 MiB 本地持久化上传/下载 API、路径穿越防护、SHA-256 校验和与授权隔离。
+
+- M6：新增 audit_logs 持久化审计表、用户/Agent/Key/权限/Webhook/管理员操作记录及按用户隔离的审计查询 API。
