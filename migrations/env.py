@@ -4,7 +4,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from app.config import get_settings
-from app.models import Agent, AgentCapability, AgentKey, User, UserSession
+from app.models import Agent, AgentCapability, AgentKey, Task, TaskAttempt, TaskEvent, TaskResult, User, UserSession
 from app.models.base import Base
 
 config = context.config
