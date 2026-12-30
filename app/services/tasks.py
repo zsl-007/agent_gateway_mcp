@@ -348,3 +348,36 @@ def archive_task(db: Session, agent: Agent, task_id: str) -> Task:
     db.commit()
     db.refresh(task)
     return task
+
+
+def update_task_progress(db: Session, agent: Agent, task_id: str, lease_token: str, progress: dict, message: str | None) -> Task:
+    task = get_task_for_agent(db, agent, task_id)
+    if task.to_agent_id != agent.id:
+        raise HTTPException(status_code=403, detail="Only the target Agent can update progress")
+    attempt = _get_valid_attempt(db, agent, task, lease_token)
+    now = datetime.now(timezone.utc)
+    attempt.heartbeat_at = now
+    _record_event(db, task, "task.progress", agent, {"progress": progress, "message": message})
+    db.commit()
+    db.refresh(task)
+    return task
+
+
+def resume_task(db: Session, agent: Agent, task_id: str, input_response: dict) -> Task:
+    task = get_task_for_agent(db, agent, task_id)
+    if task.from_agent_id != agent.id:
+        raise HTTPException(status_code=403, detail="Only the sending Agent can resume this task")
+    if task.status != "needs_input":
+        raise HTTPException(status_code=409, detail="Only needs_input tasks can be resumed")
+    if task.attempt_count >= task.max_attempts:
+        raise HTTPException(status_code=409, detail="Task has reached maximum attempts")
+    metadata = dict(task.metadata_json or {})
+    metadata["input_response"] = input_response
+    task.metadata_json = metadata
+    task.status = "queued"
+    task.finished_at = None
+    task.lease_until = None
+    _record_event(db, task, "task.resumed", agent, {"input_response": input_response})
+    db.commit()
+    db.refresh(task)
+    return task
