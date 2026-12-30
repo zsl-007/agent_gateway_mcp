@@ -51,6 +51,15 @@ class TaskLeaseRequest(BaseModel):
     lease_token: str = Field(min_length=20, max_length=200)
 
 
+class TaskProgressRequest(TaskLeaseRequest):
+    progress: dict
+    message: str | None = Field(default=None, max_length=2000)
+
+
+class TaskResumeRequest(BaseModel):
+    input_response: dict
+
+
 class TaskResultRequest(TaskLeaseRequest):
     attempt_id: uuid.UUID
     status: str
