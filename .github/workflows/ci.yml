@@ -7,19 +7,35 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: agent_gateway
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: agent_gateway
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agent_gateway -d agent_gateway"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APP_SECRET_KEY: test-only-secret-key-at-least-32-characters
+      DATABASE_URL: postgresql+psycopg://agent_gateway:ci-password@localhost:5432/agent_gateway
+      COOKIE_SECURE: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -e ".[dev]"
-        env:
-          APP_SECRET_KEY: test-only-secret-key-at-least-32-characters
-          DATABASE_URL: sqlite+pysqlite:///:memory:
-          COOKIE_SECURE: "false"
-      - run: pytest
-        env:
-          APP_SECRET_KEY: test-only-secret-key-at-least-32-characters
-          DATABASE_URL: sqlite+pysqlite:///:memory:
-          COOKIE_SECURE: "false"
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+      - name: Check Python syntax
+        run: python -m compileall -q app migrations tests
+      - name: Verify database migrations
+        run: alembic upgrade head
+      - name: Run test suite
+        run: pytest -q
