@@ -70,7 +70,7 @@ async def test_mcp_streamable_http_auth_tools_and_no_server_push(monkeypatch):
 
     try:
         async with app.router.lifespan_context(app):
-            async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            async with httpx.AsyncClient(transport=transport, base_url="http://localhost:8000") as client:
                 denied = await client.post(
                     "/mcp/",
                     json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
