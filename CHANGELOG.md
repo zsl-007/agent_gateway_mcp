@@ -18,3 +18,5 @@
 - M6：增加 TaskArtifact 元数据、25 MiB 本地持久化上传/下载 API、路径穿越防护、SHA-256 校验和与授权隔离。
 
 - M6：新增 audit_logs 持久化审计表、用户/Agent/Key/权限/Webhook/管理员操作记录及按用户隔离的审计查询 API。
+
+- M1：Worker 增加心跳超时扫描，默认 90 秒未心跳标记 Agent offline，并记录审计事件。
