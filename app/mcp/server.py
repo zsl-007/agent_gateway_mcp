@@ -37,11 +37,19 @@ from app.services.tasks import (
     update_task_progress as update_task_progress_service,
 )
 
+settings = get_settings()
+mcp_transport_security = TransportSecuritySettings(
+    enable_dns_rebinding_protection=True,
+    allowed_hosts=settings.mcp_allowed_hosts,
+    allowed_origins=settings.mcp_allowed_origins,
+)
+
 mcp = FastMCP(
     "Agent Gateway",
     stateless_http=True,
     json_response=True,
     streamable_http_path="/",
+    transport_security=mcp_transport_security,
 )
 
 
@@ -332,12 +340,4 @@ def archive_task(ctx: Context, task_id: str) -> dict:
         return serialize_task(db, archive_task_service(db, agent, task_id))
 
 
-settings = get_settings()
-mcp_transport_security = TransportSecuritySettings(
-    enable_dns_rebinding_protection=True,
-    allowed_hosts=settings.mcp_allowed_hosts,
-    allowed_origins=settings.mcp_allowed_origins,
-)
-mcp_http_app = AgentKeyAuthASGI(
-    mcp.streamable_http_app(transport_security=mcp_transport_security)
-)
+mcp_http_app = AgentKeyAuthASGI(mcp.streamable_http_app())
