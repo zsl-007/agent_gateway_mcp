@@ -15,8 +15,25 @@ from app.schemas.task import TaskCreateRequest
 DEFAULT_LEASE_SECONDS = 120
 
 
-def _task_response_source(task: Task) -> Task:
-    return task
+def serialize_task(db: Session, task: Task) -> dict:
+    sender = db.get(Agent, task.from_agent_id)
+    target = db.get(Agent, task.to_agent_id)
+    return {
+        "task_id": task.task_id,
+        "clientid": task.client_id,
+        "from_agent_id": sender.agent_id if sender else str(task.from_agent_id),
+        "to_agent_id": target.agent_id if target else str(task.to_agent_id),
+        "instruction": task.instruction,
+        "status": task.status,
+        "priority": task.priority,
+        "timeout": task.timeout_seconds,
+        "attempt_count": task.attempt_count,
+        "max_attempts": task.max_attempts,
+        "created_at": task.created_at,
+        "updated_at": task.updated_at,
+        "finished_at": task.finished_at,
+        "archived_at": task.archived_at,
+    }
 
 
 def _record_event(db: Session, task: Task, event_type: str, agent: Agent | None, payload: dict | None = None) -> None:
