@@ -5,9 +5,9 @@
 - [x] M0 工程基础、架构/协议/数据库文档、CI 质量门禁。
 - [x] M1 用户开放注册/登录、Agent 创建与更新、Agent Key、Scope 校验、心跳。
 - [x] M2 Agent private/public 可见性、按名称/能力发现、用户/Agent 级授权、task:send/read/cancel 权限校验与撤销。
-- [~] M3 任务状态机、原子领取、Lease、attempt、结果、重试、归档（基础 HTTP/API 与数据库已实现，正在验证和补齐边界条件）。
+- [~] M3 任务状态机、原子领取、Lease、attempt、结果、重试、归档（基础 HTTP/API 与数据库已实现，持续补齐边界条件）。
 - [~] M4 Webhook 注册、加密 Secret、HMAC 签名、持久化投递、重试 Worker 已实现；SSRF 网络层防护、投递死信管理和端到端联调待完成。
-- [ ] M5 MCP Streamable HTTP、共享 Service。
+- [~] M5 MCP Streamable HTTP 已挂载并实现核心任务工具；工具端到端协议测试、完整工具目录与客户端联调待完成。
 - [ ] M6 附件和原生管理后台。
 - [ ] M7 Dockerfile、docker run、迁移、备份恢复。
 - [ ] M8 Hermes/Codex/WorkBuddy 联调和发布。
@@ -36,8 +36,12 @@
 - 失败重试可观测；Polling 作为 Webhook 兜底。
 - SSRF 防护阻止 loopback、link-local、私网和云元数据访问。
 
-### M5-M8
+### M5
 - MCP 与 HTTP 共用业务服务；MCP 工具 schema 与 HTTP 契约一致。
+- MCP HTTP 入口必须验证 Agent Key，工具按 scope 和对象权限授权。
+- MCP Inspector/真实客户端完成 initialize、tools/list、tools/call 联调。
+
+### M6-M8
 - 附件权限隔离、路径穿越防护、容器重启数据不丢。
 - 管理后台按用户隔离资源；管理员清理有二次确认和审计。
 - Docker Run 可部署 Gateway/Worker/PostgreSQL；升级和恢复文档可执行。
@@ -46,8 +50,11 @@
 ## 当前已实现 API
 
 - Auth：POST /auth/register、POST /auth/login、POST /auth/logout、GET /auth/me
-- Agent：POST/GET /agents、GET/PATCH /agents/{agent_id}、POST /agents/{agent_id}/heartbeat、Agent Key CRUD 基础接口
-- Task：POST /tasks、GET /tasks、GET /tasks/inbox、GET /tasks/outbox、GET /tasks/{task_id}、POST /tasks/claim、POST /tasks/{task_id}/start、renew、result、cancel、retry、archive、GET result
+- Agent：创建/列表/详情/更新、心跳、Key 管理、discover
+- Permission：创建/列表/撤销授权
+- Task：创建、列表、inbox/outbox、claim、start、renew、progress、result、cancel、retry、resume、archive
+- Webhook：注册、列表、禁用、delivery 状态查询
+- MCP：/mcp/，核心任务、发现和心跳工具
 
 ## 开发质量门禁
 
