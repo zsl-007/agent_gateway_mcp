@@ -125,6 +125,9 @@ status 支持 done、failed、needs_input。failed/needs_input 后可由发送�
 |---|---|---|
 | GET | /admin/overview | 当前用户工作区统计；管理员查看全局统计 |
 | GET | /admin/tasks | 当前用户 Agent 相关任务；管理员查看全局任务 |
+| POST | /admin/tasks/{task_id}/cancel | 发送方所有者/系统管理员取消任务 |
+| POST | /admin/tasks/{task_id}/retry | 发送方所有者/系统管理员重试失败任务 |
+| POST | /admin/tasks/{task_id}/archive | 任务相关用户/系统管理员归档终态任务 |
 | GET | /admin/events | 当前用户可见任务事件；管理员查看全局事件 |
 | GET | /admin/audit | 当前用户审计记录；管理员查看全局审计记录 |
 | GET | /admin/users | 仅系统管理员：用户列表 |
