@@ -16,23 +16,19 @@ python -m app.workers.main
 pytest
 ```
 
-健康检查：`/health`；就绪检查：`/ready`；API 文档：`/docs`。
+健康检查：`/health`；就绪检查：`/ready`；API 文档：`/docs`；MCP Streamable HTTP：`/mcp/`。
 
 ## 当前实现进度
 
-- [x] 工程结构、配置、SQLAlchemy 和 Alembic 基础
-- [x] 用户开放注册、登录、登出、当前用户查询
-- [x] Agent 创建、更新、列表、详情、能力注册
-- [x] Agent Key 生成、撤销、Scope 校验与哈希存储
-- [x] Agent 心跳
-- [x] 任务创建、幂等、同用户派发、Inbox/Outbox
-- [x] Claim、Lease、attempt、start、renew、progress、result
-- [x] 取消、重试、needs_input 恢复、归档
-- [x] Webhook 注册、secret 加密、事件持久化投递、HMAC 签名、重试 Worker
-- [x] PostgreSQL 迁移与 CI 基础验证
+- [x] 用户开放注册、登录、登出、会话认证
+- [x] Agent 创建、更新、能力、Key、Scope、心跳
 - [x] Agent 发现与跨用户授权
-- [ ] Webhook SSRF 深度加固、重放后台、端到端联调
-- [ ] MCP Streamable HTTP
+- [x] 任务创建、幂等、claim、Lease、attempt、结果、取消、重试、恢复、归档
+- [x] Webhook 注册、secret 加密、持久化投递、签名、重试 Worker
+- [x] MCP Streamable HTTP 入口和核心 Agent/Task 工具
+- [x] PostgreSQL 迁移与 CI 基础验证
+- [ ] MCP 真实客户端完整联调与工具目录补齐
+- [ ] Webhook SSRF 网络层加固、死信重放后台
 - [ ] 附件、原生管理后台
 - [ ] Docker Run 发布验收
 
