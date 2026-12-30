@@ -340,9 +340,6 @@ mcp_transport_security = TransportSecuritySettings(
 )
 mcp_http_app = AgentKeyAuthASGI(
     mcp.streamable_http_app(
-        streamable_http_path="/",
-        json_response=True,
-        stateless_http=True,
         host=settings.app_host,
         transport_security=mcp_transport_security,
     )
