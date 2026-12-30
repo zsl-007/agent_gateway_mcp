@@ -8,7 +8,7 @@ from app.models.agent import Agent
 from app.models.audit import AuditLog
 from app.models.task import Task, TaskEvent
 from app.models.user import User
-from app.services.tasks import serialize_task
+from app.services.tasks import serialize_task, cancel_task as cancel_task_service, retry_task as retry_task_service, archive_task as archive_task_service
 from app.services.audit import record_audit
 
 router = APIRouter(prefix="/admin", tags=["management"])
@@ -153,3 +153,46 @@ def list_audit(user: CurrentUser, db: DbSession, limit: int = Query(default=200,
         }
         for item in records
     ]
+
+
+
+def _get_admin_task(db: DbSession, task_id: str) -> Task:
+    task = db.scalar(select(Task).where(Task.task_id == task_id))
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return task
+
+
+@router.post("/tasks/{task_id}/cancel")
+def admin_cancel_task(task_id: str, user: CurrentUser, db: DbSession) -> dict:
+    task = _get_admin_task(db, task_id)
+    sender = db.get(Agent, task.from_agent_id)
+    if sender is None:
+        raise HTTPException(status_code=404, detail="Task sender not found")
+    if user.system_role != "admin" and sender.owner_user_id != user.id:
+        raise HTTPException(status_code=403, detail="Only the sending user or system admin can cancel this task")
+    return serialize_task(db, cancel_task_service(db, sender, task_id))
+
+
+@router.post("/tasks/{task_id}/retry")
+def admin_retry_task(task_id: str, user: CurrentUser, db: DbSession) -> dict:
+    task = _get_admin_task(db, task_id)
+    sender = db.get(Agent, task.from_agent_id)
+    if sender is None:
+        raise HTTPException(status_code=404, detail="Task sender not found")
+    if user.system_role != "admin" and sender.owner_user_id != user.id:
+        raise HTTPException(status_code=403, detail="Only the sending user or system admin can retry this task")
+    return serialize_task(db, retry_task_service(db, sender, task_id))
+
+
+@router.post("/tasks/{task_id}/archive")
+def admin_archive_task(task_id: str, user: CurrentUser, db: DbSession) -> dict:
+    task = _get_admin_task(db, task_id)
+    sender = db.get(Agent, task.from_agent_id)
+    target = db.get(Agent, task.to_agent_id)
+    if sender is None or target is None:
+        raise HTTPException(status_code=404, detail="Task Agent not found")
+    if user.system_role != "admin" and user.id not in {sender.owner_user_id, target.owner_user_id}:
+        raise HTTPException(status_code=403, detail="Task is not visible to this user")
+    actor = sender if sender.owner_user_id == user.id or user.system_role == "admin" else target
+    return serialize_task(db, archive_task_service(db, actor, task_id))
