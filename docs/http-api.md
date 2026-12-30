@@ -93,6 +93,16 @@ Agent discovery 与跨用户授权接口尚未实现，属于 M2。
 
 status 支持 done、failed、needs_input。failed/needs_input 后可由发送方显式 retry（仍受 max_attempts 限制）。结果按 attempt 记录，历史不会被覆盖。
 
+## Task Attachments
+
+| Method | Path | 说明 |
+|---|---|---|
+| POST | /tasks/{task_id}/attachments | Agent 上传任务附件（multipart/form-data，最大 25 MiB） |
+| GET | /tasks/{task_id}/attachments | 列出当前 Agent 可访问的附件元数据 |
+| GET | /tasks/{task_id}/attachments/{artifact_id} | 下载附件，强制 application/octet-stream |
+
+上传、列表和下载都要求 task:artifact scope，且只有任务发送方/接收方 Agent 可上传；任务可见性权限允许读取时可以列出/下载。存储使用 STORAGE_PATH 下由 Gateway 生成的 UUID 路径，不使用用户文件名作为路径。数据库只保存文件元数据、SHA-256 和 storage_key。Docker 部署必须将 STORAGE_PATH 挂载到持久化卷。
+
 ## Webhook（已实现基础版本）
 
 | Method | Path | 说明 |
