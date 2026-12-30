@@ -43,3 +43,27 @@ jobs:
         run: pytest -q
       - name: Build Docker image
         run: docker build -t agent-gateway:ci .
+      - name: Smoke test Docker Run deployment
+        env:
+          DATABASE_URL: postgresql+psycopg://agent_gateway:agent_gateway@localhost:5432/agent_gateway
+          APP_SECRET_KEY: test-only-secret-key-at-least-32-characters
+        run: |
+          docker run -d --name agent-gateway-smoke --network host \
+            -e RUN_MIGRATIONS=0 \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e APP_SECRET_KEY="$APP_SECRET_KEY" \
+            -e COOKIE_SECURE=false \
+            agent-gateway:ci
+          cleanup() {
+            docker logs agent-gateway-smoke || true
+            docker rm -f agent-gateway-smoke || true
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/ready; then
+              break
+            fi
+            sleep 1
+          done
+          curl --fail http://127.0.0.1:8000/
+          curl --fail http://127.0.0.1:8000/login
