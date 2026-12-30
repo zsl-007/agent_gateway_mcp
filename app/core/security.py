@@ -22,5 +22,9 @@ def create_session_token() -> str:
     return "ags_" + secrets.token_urlsafe(32)
 
 
+def create_agent_key() -> str:
+    return "agk_" + secrets.token_urlsafe(36)
+
+
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
