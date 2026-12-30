@@ -148,9 +148,42 @@
     const rows = tasks.map((task) => {
       const tr = document.createElement("tr");
       tr.append(cell(task.task_id), cell(task.from?.agent_id), cell(task.to?.agent_id), statusCell(task.status), cell(task.created_at ? new Date(task.created_at).toLocaleString() : "—"));
+      const actions = document.createElement("td");
+      if (["queued", "claimed", "in_progress", "needs_input"].includes(task.status)) {
+        actions.append(actionButton("取消", async () => {
+          if (!window.confirm(`确定取消任务 ${task.task_id}？`)) return;
+          try {
+            await gatewayApi(`/admin/tasks/${task.task_id}/cancel`, { method: "POST" });
+            toast("任务已取消");
+            await loadTasks();
+            await loadOverview();
+          } catch (err) { toast(err.message); }
+        }, true));
+      }
+      if (task.status === "failed") {
+        actions.append(actionButton("重试", async () => {
+          try {
+            await gatewayApi(`/admin/tasks/${task.task_id}/retry`, { method: "POST" });
+            toast("任务已重新排队");
+            await loadTasks();
+            await loadOverview();
+          } catch (err) { toast(err.message); }
+        }));
+      }
+      if (["done", "failed", "cancelled", "expired"].includes(task.status)) {
+        actions.append(actionButton("归档", async () => {
+          try {
+            await gatewayApi(`/admin/tasks/${task.task_id}/archive`, { method: "POST" });
+            toast("任务已归档");
+            await loadTasks();
+            await loadOverview();
+          } catch (err) { toast(err.message); }
+        }));
+      }
+      tr.append(actions);
       return tr;
     });
-    table(container, ["Task ID", "发送方", "接收方", "状态", "创建时间"], rows);
+    table(container, ["Task ID", "发送方", "接收方", "状态", "创建时间", "操作"], rows);
   }
 
   async function loadTasks() {
