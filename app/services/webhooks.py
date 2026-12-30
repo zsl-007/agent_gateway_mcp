@@ -129,34 +129,38 @@ def deliver_due_webhooks(db: Session, limit: int = 20) -> int:
         try:
             validate_webhook_url(webhook.url, resolve_dns=True)
             secret = decrypt_webhook_secret(webhook.secret_ciphertext)
+        except Exception:
+            delivery.status = "failed"
+            delivery.last_error = "Webhook URL validation or secret decryption failed"
+            continue
+
+        try:
             body = json.dumps(delivery.payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
             timestamp = str(int(time.time()))
             signature = sign_webhook(secret, timestamp, body)
-            response = httpx.post(
-                webhook.url,
-                content=body,
-                headers={
-                    "Content-Type": "application/json",
-                    "X-Agent-Gateway-Event-Id": str(delivery.event_id),
-                    "X-Agent-Gateway-Timestamp": timestamp,
-                    "X-Agent-Gateway-Signature": signature,
-                    "User-Agent": "AgentGateway-Webhook/1.0",
-                },
-                timeout=5.0,
-                follow_redirects=False,
-                trust_env=False,
-            )
-            delivery.last_http_status = response.status_code
-            if 200 <= response.status_code < 300:
+            headers = {
+                "Content-Type": "application/json",
+                "X-Agent-Gateway-Event-Id": str(delivery.event_id),
+                "X-Agent-Gateway-Timestamp": timestamp,
+                "X-Agent-Gateway-Signature": signature,
+                "User-Agent": "AgentGateway-Webhook/1.0",
+            }
+            with httpx.Client(timeout=5.0, follow_redirects=False, trust_env=False) as client:
+                with client.stream("POST", webhook.url, content=body, headers=headers) as response:
+                    response_status = response.status_code
+            delivery.last_http_status = response_status
+            if 200 <= response_status < 300:
                 delivery.status = "delivered"
                 delivery.delivered_at = datetime.now(timezone.utc)
                 delivery.last_error = None
                 delivered_count += 1
-            elif response.status_code == 429 or response.status_code >= 500:
-                _schedule_retry(delivery, datetime.now(timezone.utc), f"Receiver returned HTTP {response.status_code}", response.status_code)
+            elif response_status == 429 or response_status >= 500:
+                _schedule_retry(delivery, datetime.now(timezone.utc), f"Receiver returned HTTP {response_status}", response_status)
             else:
                 delivery.status = "failed"
-                delivery.last_error = f"Receiver returned non-retryable HTTP {response.status_code}"
+                delivery.last_error = f"Receiver returned non-retryable HTTP {response_status}"
+        except httpx.HTTPError as exc:
+            _schedule_retry(delivery, datetime.now(timezone.utc), f"{type(exc).__name__}: webhook delivery failed", None)
         except Exception as exc:
             _schedule_retry(delivery, datetime.now(timezone.utc), f"{type(exc).__name__}: webhook delivery failed", None)
 
