@@ -18,6 +18,7 @@ from app.schemas.task import (
     TaskResponse,
     TaskResultRequest,
 )
+from app.services.permissions import permission_granted
 from app.services.tasks import (
     archive_task,
     cancel_task,
@@ -217,13 +218,18 @@ def get_result(
     }
 
 
-@router.post("/{task_id}/cancel", response_model=TaskResponse)
+@router.post("/{task_id}/cancel")
 def cancel(
     task_id: str,
     db: DbSession,
     agent: Agent = Depends(require_agent_scope("task:cancel")),
 ) -> dict:
-    return serialize_task(db, cancel_task(db, agent, task_id))
+    task = cancel_task(db, agent, task_id)
+    if task.from_agent_id != agent.id and task.to_agent_id != agent.id:
+        target = db.get(Agent, task.to_agent_id)
+        if target is None or not permission_granted(db, target, agent.owner_user_id, "task:read", agent.id):
+            return {"task_id": task.task_id, "status": task.status}
+    return serialize_task(db, task)
 
 
 @router.post("/{task_id}/retry", response_model=TaskResponse)
