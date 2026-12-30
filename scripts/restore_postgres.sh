@@ -18,5 +18,5 @@ if [ -f "$BACKUP_FILE.sha256" ]; then
   sha256sum --check "$BACKUP_FILE.sha256"
 fi
 
-pg_restore --clean --if-exists --no-owner --dbname="$PGDATABASE" "$BACKUP_FILE"
+pg_restore --clean --if-exists --no-owner --exit-on-error --single-transaction --dbname="$PGDATABASE" "$BACKUP_FILE"
 printf 'Database restore completed from: %s\n' "$BACKUP_FILE"
