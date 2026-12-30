@@ -16,7 +16,9 @@ python -m app.workers.main
 pytest
 ```
 
-健康检查：`/health`；就绪检查：`/ready`；API 文档：`/docs`；MCP Streamable HTTP：`/mcp/`。
+健康检查：`/health`；就绪检查：`/ready`；管理后台：`/`；MCP Streamable HTTP：`/mcp/`。
+
+首次创建系统管理员（只在受控环境执行一次）：设置 `BOOTSTRAP_ADMIN_USERNAME` 和 `BOOTSTRAP_ADMIN_PASSWORD` 后运行 `python -m app.scripts.bootstrap_admin`。开放注册始终只创建普通用户。
 
 ## 当前实现进度
 
@@ -26,11 +28,9 @@ pytest
 - [x] 任务创建、幂等、claim、Lease、attempt、结果、取消、重试、恢复、归档
 - [x] Webhook 注册、secret 加密、持久化投递、签名、重试 Worker
 - [x] MCP Streamable HTTP 入口和核心 Agent/Task 工具
-- [x] PostgreSQL 迁移与 CI 基础验证
-- [ ] MCP 真实客户端完整联调与工具目录补齐
-- [ ] Webhook SSRF 网络层加固、死信重放后台
-- [ ] 附件、原生管理后台
-- [ ] Docker Run 发布验收
+- [~] 原生 HTML/CSS/JS 管理后台与管理 API（首版已接入，继续补充审计和系统设置）
+- [ ] 附件上传、下载与访问控制
+- [ ] Docker Run 生产部署、备份恢复与真实平台联调
 
 ## 设计文档
 
