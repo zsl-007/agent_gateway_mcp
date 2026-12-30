@@ -172,13 +172,21 @@
   }
 
   async function loadEvents() {
-    const events = await gatewayApi("/admin/events?limit=300");
-    const rows = events.map((event) => {
+    const [events, audit] = await Promise.all([
+      gatewayApi("/admin/events?limit=300"),
+      gatewayApi("/admin/audit?limit=300")
+    ]);
+    const taskRows = events.map((event) => {
       const tr = document.createElement("tr");
       tr.append(cell(event.created_at ? new Date(event.created_at).toLocaleString() : "—"), cell(event.task_id), cell(event.event_type), cell(event.actor_agent_id), cell(JSON.stringify(event.payload)));
       return tr;
     });
-    table($("#events-table"), ["时间", "Task ID", "事件", "操作者", "数据"], rows);
+    const auditRows = audit.map((event) => {
+      const tr = document.createElement("tr");
+      tr.append(cell(event.created_at ? new Date(event.created_at).toLocaleString() : "—"), cell(`${event.resource_type}:${event.resource_id || ""}`), cell(event.action), cell(event.actor_user_id || event.actor_agent_id), cell(JSON.stringify(event.details)));
+      return tr;
+    });
+    table($("#events-table"), ["时间", "资源", "事件/操作", "操作者", "数据"], [...taskRows, ...auditRows]);
   }
 
   async function loadUsers() {
