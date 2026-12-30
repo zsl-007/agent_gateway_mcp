@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Gateway 管理后台</title>
+  <link rel="stylesheet" href="/static/css/common.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+  <script src="/static/js/api.js" defer></script>
+  <script src="/static/js/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">AG</span><span>Agent Gateway</span></div>
+    <div class="topbar-right"><span id="current-user"></span><button id="logout-button" class="button button-quiet">退出</button></div>
+  </header>
+  <div class="shell">
+    <aside class="sidebar">
+      <p class="nav-caption">工作台</p>
+      <button class="nav-link active" data-view="overview">总览</button>
+      <button class="nav-link" data-view="agents">Agent 管理</button>
+      <button class="nav-link" data-view="tasks">任务管理</button>
+      <button class="nav-link" data-view="permissions">跨用户授权</button>
+      <button class="nav-link" data-view="webhooks">Webhook</button>
+      <button class="nav-link" data-view="events">事件日志</button>
+      <button class="nav-link admin-only hidden" data-view="users">用户管理</button>
+      <div class="sidebar-footer">V1 · Multi-Agent Gateway</div>
+    </aside>
+    <main class="content">
+      <section id="view-overview" class="view">
+        <div class="page-heading"><div><p class="eyebrow">WORKSPACE</p><h1>运行总览</h1><p class="muted">查看 Agent 在线状态与任务处理情况。</p></div><button id="refresh-button" class="button button-secondary">刷新</button></div>
+        <div class="stat-grid">
+          <article class="stat-card"><span>Agent 总数</span><strong id="stat-agents">—</strong></article>
+          <article class="stat-card"><span>在线 Agent</span><strong id="stat-online">—</strong></article>
+          <article class="stat-card"><span>任务总数</span><strong id="stat-tasks">—</strong></article>
+          <article class="stat-card"><span>待领取 / 执行中</span><strong><span id="stat-queued">—</span><small> / </small><span id="stat-progress">—</span></strong></article>
+        </div>
+        <div class="panel"><div class="panel-heading"><h2>最近任务</h2><button class="text-button" data-go="tasks">查看全部</button></div><div id="recent-tasks" class="table-wrap"></div></div>
+      </section>
+
+      <section id="view-agents" class="view hidden">
+        <div class="page-heading"><div><p class="eyebrow">IDENTITY</p><h1>Agent 管理</h1><p class="muted">创建 Agent、管理能力与 Agent Key。</p></div></div>
+        <div class="panel">
+          <h2>创建 Agent</h2>
+          <form id="agent-form" class="form-grid">
+            <label>Agent 名称<input name="agent_name" required minlength="2" maxlength="80" placeholder="例如 hermes"></label>
+            <label>显示名称<input name="display_name" maxlength="120" placeholder="例如 Hermes"></label>
+            <label>可见性<select name="visibility"><option value="private">私有</option><option value="public">公开可发现</option></select></label>
+            <label>角色<select name="roles"><option value="client,worker">Client + Worker</option><option value="client">Client</option><option value="worker">Worker</option></select></label>
+            <label class="full">描述<input name="description" maxlength="4000" placeholder="Agent 能力与用途"></label>
+            <div class="form-actions"><button class="button button-primary" type="submit">创建 Agent</button></div>
+          </form>
+        </div>
+        <div class="panel"><div class="panel-heading"><h2>我的 Agents</h2><span id="agent-count" class="muted"></span></div><div id="agents-table" class="table-wrap"></div></div>
+      </section>
+
+      <section id="view-tasks" class="view hidden">
+        <div class="page-heading"><div><p class="eyebrow">TASK QUEUE</p><h1>任务管理</h1><p class="muted">查看由我的 Agent 发出或接收的任务。</p></div><button id="tasks-refresh" class="button button-secondary">刷新</button></div>
+        <div class="toolbar"><select id="task-status"><option value="">全部状态</option><option>queued</option><option>claimed</option><option>in_progress</option><option>needs_input</option><option>done</option><option>failed</option><option>cancelled</option><option>expired</option></select></div>
+        <div class="panel"><div id="tasks-table" class="table-wrap"></div></div>
+      </section>
+
+      <section id="view-permissions" class="view hidden">
+        <div class="page-heading"><div><p class="eyebrow">ACCESS CONTROL</p><h1>跨用户授权</h1><p class="muted">发现、派发、读取和取消权限彼此独立。</p></div></div>
+        <div class="panel"><h2>创建授权</h2>
+          <form id="permission-form" class="form-grid">
+            <label>目标 Agent ID<input name="target_agent_id" required placeholder="agt_..."></label>
+            <label>被授权用户 UUID<input name="grantee_user_id" placeholder="用户 UUID"></label>
+            <label>被授权 Agent ID（可选）<input name="grantee_agent_id" placeholder="限定到某个 Agent"></label>
+            <label>权限<select name="permissions" multiple size="4"><option value="agent:discover">agent:discover</option><option value="task:send">task:send</option><option value="task:read">task:read</option><option value="task:cancel">task:cancel</option></select></label>
+            <label>过期时间（可选）<input name="expires_at" type="datetime-local"></label>
+            <div class="form-actions"><button class="button button-primary" type="submit">授予权限</button></div>
+          </form>
+        </div>
+        <div class="panel"><h2>授权记录</h2><div id="permissions-table" class="table-wrap"></div></div>
+      </section>
+
+      <section id="view-webhooks" class="view hidden">
+        <div class="page-heading"><div><p class="eyebrow">EVENT DELIVERY</p><h1>Webhook</h1><p class="muted">配置 Agent 的事件回调地址；Secret 只在创建时显示一次。</p></div></div>
+        <div class="panel"><h2>注册 Webhook</h2>
+          <form id="webhook-form" class="form-grid">
+            <label>Agent<select name="agent_id" id="webhook-agent" required></select></label>
+            <label>HTTPS 回调地址<input name="url" type="url" required placeholder="https://agent.example.com/events"></label>
+            <label class="full">订阅事件<select name="events" multiple size="4"><option value="task.available" selected>task.available</option><option value="task.cancelled">task.cancelled</option><option value="task.input_requested">task.input_requested</option><option value="task.result_submitted">task.result_submitted</option></select></label>
+            <div class="form-actions"><button class="button button-primary" type="submit">注册 Webhook</button></div>
+          </form>
+          <pre id="webhook-secret" class="secret-output hidden"></pre>
+        </div>
+        <div class="panel"><h2>我的 Webhooks</h2><div id="webhooks-table" class="table-wrap"></div></div>
+      </section>
+
+      <section id="view-events" class="view hidden">
+        <div class="page-heading"><div><p class="eyebrow">AUDIT TRAIL</p><h1>事件日志</h1><p class="muted">任务状态变化记录；不包含 Agent Key 或 Webhook Secret。</p></div><button id="events-refresh" class="button button-secondary">刷新</button></div>
+        <div class="panel"><div id="events-table" class="table-wrap"></div></div>
+      </section>
+
+      <section id="view-users" class="view hidden">
+        <div class="page-heading"><div><p class="eyebrow">SYSTEM ADMIN</p><h1>用户管理</h1><p class="muted">仅系统管理员可见。</p></div></div>
+        <div class="panel"><div id="users-table" class="table-wrap"></div></div>
+      </section>
+      <div id="toast" role="status" class="toast hidden"></div>
+    </main>
+  </div>
+</body>
+</html>
