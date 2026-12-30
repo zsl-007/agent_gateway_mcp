@@ -8,7 +8,7 @@
 - [~] M3 任务状态机、原子领取、Lease、attempt、结果、重试、归档（基础 HTTP/API 与数据库已实现，持续补齐边界条件）。
 - [~] M4 Webhook 注册、加密 Secret、HMAC 签名、持久化投递、重试 Worker 已实现；SSRF 网络层防护、投递死信管理和端到端联调待完成。
 - [~] M5 MCP Streamable HTTP 已挂载并实现核心任务工具；真实客户端联调和完整工具目录待完成。
-- [~] M6 原生 HTML/CSS/JS 管理后台、用户/Agent/任务/授权/Webhook/事件页面和本地附件 API 已建立；审计日志、系统设置、附件管理 UI 和更多管理操作待完成。
+- [~] M6 原生 HTML/CSS/JS 管理后台、用户/Agent/任务/授权/Webhook/事件页面和本地附件 API 已建立；系统设置、附件管理 UI 和更多管理操作待完成。
 - [ ] M7 Dockerfile、docker run、迁移、备份恢复。
 - [ ] M8 Hermes/Codex/WorkBuddy 联调和发布。
 
