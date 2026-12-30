@@ -107,3 +107,16 @@ status 支持 done、failed、needs_input。failed/needs_input 后可由发送�
 ## Planned：权限、附件、MCP
 
 跨用户权限 API、附件 API、MCP 工具清单尚未在服务端实现。对应契约见 architecture.md、mcp-tools.md；实现时须同步更新本文件和 OpenAPI。
+
+
+## Management API（用户会话）
+
+| Method | Path | 说明 |
+|---|---|---|
+| GET | /admin/overview | 当前用户工作区统计；管理员查看全局统计 |
+| GET | /admin/tasks | 当前用户 Agent 相关任务；管理员查看全局任务 |
+| GET | /admin/events | 当前用户可见任务事件；管理员查看全局事件 |
+| GET | /admin/users | 仅系统管理员：用户列表 |
+| PATCH | /admin/users/{user_id}/status | 仅系统管理员：启用/禁用用户 |
+
+管理后台由原生 HTML/CSS/JavaScript 实现，页面入口为 `/`，登录/注册入口为 `/login`，静态资源位于 `/static/`。首版包含总览、Agent/Key、任务、授权、Webhook、事件日志和管理员用户页面。系统管理员必须通过受控的 `python -m app.scripts.bootstrap_admin` 命令创建；公开注册不能创建管理员。
