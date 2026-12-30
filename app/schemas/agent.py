@@ -15,8 +15,16 @@ class AgentCreateRequest(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
     description: str | None = Field(default=None, max_length=4000)
     roles: list[str] = Field(default_factory=lambda: ["client", "worker"], max_length=2)
+    visibility: str = "private"
     capabilities: list[CapabilityInput] = Field(default_factory=list, max_length=100)
     metadata: dict = Field(default_factory=dict)
+
+    @field_validator("visibility")
+    @classmethod
+    def validate_visibility(cls, value: str) -> str:
+        if value not in {"private", "public"}:
+            raise ValueError("visibility must be private or public")
+        return value
 
     @field_validator("roles")
     @classmethod
@@ -39,6 +47,14 @@ class AgentUpdateRequest(BaseModel):
     description: str | None = Field(default=None, max_length=4000)
     roles: list[str] | None = Field(default=None, min_length=1, max_length=2)
     metadata: dict | None = None
+    visibility: str | None = None
+
+    @field_validator("visibility")
+    @classmethod
+    def validate_update_visibility(cls, value: str | None) -> str | None:
+        if value is not None and value not in {"private", "public"}:
+            raise ValueError("visibility must be private or public")
+        return value
 
     @field_validator("roles")
     @classmethod
@@ -57,6 +73,7 @@ class AgentResponse(BaseModel):
     display_name: str | None
     description: str | None
     status: str
+    visibility: str
     roles: list[str]
     last_heartbeat_at: datetime | None
 
@@ -68,7 +85,7 @@ class AgentKeyCreateRequest(BaseModel):
     @field_validator("scopes")
     @classmethod
     def validate_scopes(cls, value: list[str]) -> list[str]:
-        allowed = {"agent:read", "agent:heartbeat", "task:send", "task:receive", "task:read", "task:cancel"}
+        allowed = {"agent:read", "agent:heartbeat", "agent:discover", "task:send", "task:receive", "task:read", "task:cancel"}
         if not value or len(value) != len(set(value)) or not set(value).issubset(allowed):
             raise ValueError("scopes must be unique supported Agent scopes")
         return value
