@@ -75,3 +75,107 @@ def test_webhook_secret_is_only_returned_when_created(client: TestClient):
     assert listed.status_code == 200
     assert len(listed.json()) == 1
     assert "secret" not in listed.json()[0]
+
+
+def test_delivery_worker_signs_and_marks_success(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    from app.core.webhook_security import encrypt_webhook_secret
+    from app.models.agent import Agent
+    from app.models.user import User
+    from app.models.webhook import AgentWebhook, WebhookDelivery
+    from app.services import webhooks as webhook_service
+
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Session = sessionmaker(bind=engine, expire_on_commit=False)
+    Base.metadata.create_all(engine)
+    now = datetime.now(timezone.utc)
+
+    with Session() as db:
+        owner = User(username="delivery-owner", password_hash="not-used", status="active", system_role="user")
+        db.add(owner)
+        db.flush()
+        agent = Agent(
+            owner_user_id=owner.id,
+            agent_id="agt_delivery_test",
+            agent_name="delivery-test",
+            status="online",
+            roles=["worker"],
+            metadata_json={},
+        )
+        db.add(agent)
+        db.flush()
+        webhook = AgentWebhook(
+            agent_id=agent.id,
+            url="https://example.com/events",
+            secret_ciphertext=encrypt_webhook_secret("whsec-delivery-secret"),
+            subscribed_events=["task.available"],
+            enabled=True,
+        )
+        db.add(webhook)
+        db.flush()
+        delivery = WebhookDelivery(
+            webhook_id=webhook.id,
+            event_id=__import__("uuid").uuid4(),
+            event_type="task.available",
+            payload={
+                "event_id": "event-delivery-test",
+                "event_type": "task.available",
+                "created_at": now.isoformat(),
+                "protocol_version": "1.0",
+                "data": {"task_id": "task-1"},
+            },
+            status="pending",
+            attempt_count=0,
+            next_attempt_at=now,
+            created_at=now,
+        )
+        db.add(delivery)
+        db.commit()
+        delivery_id = delivery.id
+
+    captured = {}
+
+    class FakeResponse:
+        status_code = 204
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def stream(self, method, url, content, headers):
+            captured.update({"method": method, "url": url, "body": content, "headers": headers})
+            return FakeResponse()
+
+    monkeypatch.setattr(webhook_service, "validate_webhook_url", lambda *args, **kwargs: None)
+    monkeypatch.setattr(webhook_service.httpx, "Client", FakeClient)
+
+    with Session() as db:
+        assert webhook_service.deliver_due_webhooks(db) == 1
+        updated = db.get(WebhookDelivery, delivery_id)
+        assert updated.status == "delivered"
+        assert updated.attempt_count == 1
+
+    signature = captured["headers"]["X-Agent-Gateway-Signature"]
+    timestamp = captured["headers"]["X-Agent-Gateway-Timestamp"]
+    assert verify_webhook_signature("whsec-delivery-secret", timestamp, captured["body"], signature)
+    engine.dispose()
