@@ -97,19 +97,27 @@ def create_task(db: Session, sender: Agent, payload: TaskCreateRequest) -> Task:
 
 
 def get_task_for_agent(db: Session, agent: Agent, task_id: str) -> Task:
-    task = db.scalar(
-        select(Task).where(
-            Task.task_id == task_id,
-            or_(Task.from_agent_id == agent.id, Task.to_agent_id == agent.id),
-        )
-    )
+    task = db.scalar(select(Task).where(Task.task_id == task_id))
     if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if task.from_agent_id == agent.id or task.to_agent_id == agent.id:
+        return task
+    target = db.get(Agent, task.to_agent_id)
+    if target is None or not permission_granted(db, target, agent.owner_user_id, "task:read", agent.id):
         raise HTTPException(status_code=404, detail="Task not found")
     return task
 
 
 def list_agent_tasks(db: Session, agent: Agent, status_filter: str | None = None) -> list[Task]:
-    statement = select(Task).where(or_(Task.from_agent_id == agent.id, Task.to_agent_id == agent.id))
+    readable_target_ids = []
+    targets = db.scalars(select(Agent).where(Agent.owner_user_id != agent.owner_user_id)).all()
+    for target in targets:
+        if permission_granted(db, target, agent.owner_user_id, "task:read", agent.id):
+            readable_target_ids.append(target.id)
+    visibility_filter = or_(Task.from_agent_id == agent.id, Task.to_agent_id == agent.id)
+    if readable_target_ids:
+        visibility_filter = or_(visibility_filter, Task.to_agent_id.in_(readable_target_ids))
+    statement = select(Task).where(visibility_filter)
     if status_filter:
         statement = statement.where(Task.status == status_filter)
     return list(db.scalars(statement.order_by(Task.created_at.desc()).limit(200)).all())
@@ -311,7 +319,9 @@ def submit_task_result(db: Session, agent: Agent, task_id: str, payload) -> Task
 def cancel_task(db: Session, agent: Agent, task_id: str) -> Task:
     task = get_task_for_agent(db, agent, task_id)
     if task.from_agent_id != agent.id:
-        raise HTTPException(status_code=403, detail="Only the sending Agent can cancel this task")
+        target = db.get(Agent, task.to_agent_id)
+        if target is None or not permission_granted(db, target, agent.owner_user_id, "task:cancel", agent.id):
+            raise HTTPException(status_code=403, detail="Only the sender or an authorized task:cancel grantee can cancel this task")
     if task.status in {"done", "failed", "cancelled", "expired"}:
         raise HTTPException(status_code=409, detail="Task is already in a terminal state")
     now = datetime.now(timezone.utc)
