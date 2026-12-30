@@ -52,6 +52,7 @@ class TaskLeaseRequest(BaseModel):
 
 
 class TaskResultRequest(TaskLeaseRequest):
+    attempt_id: uuid.UUID
     status: str
     result: dict | str | None = None
     error: dict | None = None
