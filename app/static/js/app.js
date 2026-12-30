@@ -77,6 +77,30 @@
     renderTasks($("#recent-tasks"), tasks.slice(0, 8));
   }
 
+  async function showAgentKeys(agent) {
+    const keys = await gatewayApi(`/agents/${agent.agent_id}/keys`);
+    const rows = keys.map((key) => {
+      const tr = document.createElement("tr");
+      tr.append(cell(key.key_prefix), cell(key.scopes.join(", ")), statusCell(key.revoked_at ? "revoked" : "active"), cell(key.expires_at || "永不过期"));
+      const actions = document.createElement("td");
+      if (!key.revoked_at) {
+        actions.append(actionButton("撤销", async () => {
+          if (!window.confirm(`确定撤销 Key ${key.key_prefix}？`)) return;
+          try {
+            await gatewayApi(`/agents/${agent.agent_id}/keys/${key.key_id}`, { method: "DELETE" });
+            toast("Agent Key 已撤销");
+            await showAgentKeys(agent);
+            await loadAgents();
+          } catch (err) { toast(err.message); }
+        }, true));
+      }
+      tr.append(actions);
+      return tr;
+    });
+    table($("#key-list"), ["Key 前缀", "Scopes", "状态", "过期时间", "操作"], rows);
+    $("#key-dialog").showModal();
+  }
+
   async function loadAgents() {
     agents = await gatewayApi("/agents");
     $("#agent-count").textContent = `${agents.length} 个 Agent`;
@@ -91,12 +115,19 @@
           window.alert(`请立即安全保存此 Agent Key。它只显示一次：\n\n${created.key}`);
         } catch (err) { toast(err.message); }
       }));
-      actions.append(actionButton("Key 列表", async () => {
-        try {
-          const keys = await gatewayApi(`/agents/${agent.agent_id}/keys`);
-          window.alert(keys.map((key) => `${key.key_prefix} · ${key.revoked_at ? "revoked" : "active"} · ${key.scopes.join(", ")}`).join("\n") || "暂无 Key");
-        } catch (err) { toast(err.message); }
+      actions.append(actionButton("Key 管理", async () => {
+        try { await showAgentKeys(agent); } catch (err) { toast(err.message); }
       }));
+      actions.append(actionButton(agent.status === "disabled" ? "启用" : "禁用", async () => {
+        try {
+          await gatewayApi(`/agents/${agent.agent_id}`, {
+            method: "PATCH",
+            body: { status: agent.status === "disabled" ? "offline" : "disabled" }
+          });
+          toast(agent.status === "disabled" ? "Agent 已启用" : "Agent 已禁用");
+          await loadAgents();
+        } catch (err) { toast(err.message); }
+      }, agent.status !== "disabled"));
       tr.append(actions);
       return tr;
     });
