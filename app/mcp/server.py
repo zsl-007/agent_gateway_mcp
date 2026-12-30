@@ -339,8 +339,5 @@ mcp_transport_security = TransportSecuritySettings(
     allowed_origins=settings.mcp_allowed_origins,
 )
 mcp_http_app = AgentKeyAuthASGI(
-    mcp.streamable_http_app(
-        host=settings.app_host,
-        transport_security=mcp_transport_security,
-    )
+    mcp.streamable_http_app(transport_security=mcp_transport_security)
 )
