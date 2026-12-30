@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class TaskCreateRequest(BaseModel):
@@ -16,11 +16,17 @@ class TaskCreateRequest(BaseModel):
     metadata: dict = Field(default_factory=dict)
 
 
+class TaskAgentRef(BaseModel):
+    agent_id: str
+
+
 class TaskResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     task_id: str
     clientid: str | None
-    from_agent_id: str
-    to_agent_id: str
+    from_agent: TaskAgentRef = Field(alias="from")
+    to_agent: TaskAgentRef = Field(alias="to")
     instruction: str
     status: str
     priority: int
