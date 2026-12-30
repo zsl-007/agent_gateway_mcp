@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     storage_path: Path = Path("/data")
     mcp_allowed_hosts: list[str] = Field(default_factory=lambda: ["localhost:*", "127.0.0.1:*", "[::1]:*"])
     mcp_allowed_origins: list[str] = Field(default_factory=lambda: ["http://localhost:*", "http://127.0.0.1:*", "http://[::1]:*"])
-    agent_offline_after_seconds: int = 90
+    agent_offline_after_seconds: int = Field(default=90, gt=0, le=3600)
 
 
 @lru_cache
