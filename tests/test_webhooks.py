@@ -180,3 +180,93 @@ def test_delivery_worker_signs_and_marks_success(tmp_path, monkeypatch):
     timestamp = captured["headers"]["X-Agent-Gateway-Timestamp"]
     assert verify_webhook_signature("whsec-delivery-secret", timestamp, captured["body"], signature)
     engine.dispose()
+
+
+
+def test_webhook_503_schedules_retry(monkeypatch):
+    from datetime import datetime, timezone
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    from app.core.webhook_security import encrypt_webhook_secret
+    from app.models.agent import Agent
+    from app.models.user import User
+    from app.models.webhook import AgentWebhook, WebhookDelivery
+    from app.services import webhooks as webhook_service
+
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Session = sessionmaker(bind=engine, expire_on_commit=False)
+    Base.metadata.create_all(engine)
+    now = datetime.now(timezone.utc)
+
+    with Session() as db:
+        owner = User(username="retry-owner", password_hash="unused", status="active", system_role="user")
+        db.add(owner)
+        db.flush()
+        agent = Agent(
+            owner_user_id=owner.id,
+            agent_id="agt_retry_test",
+            agent_name="retry-test",
+            status="online",
+            roles=["worker"],
+            metadata_json={},
+        )
+        db.add(agent)
+        db.flush()
+        webhook = AgentWebhook(
+            agent_id=agent.id,
+            url="https://example.com/retry",
+            secret_ciphertext=encrypt_webhook_secret("whsec-retry"),
+            subscribed_events=["task.available"],
+            enabled=True,
+        )
+        db.add(webhook)
+        db.flush()
+        delivery = WebhookDelivery(
+            webhook_id=webhook.id,
+            event_id=__import__("uuid").uuid4(),
+            event_type="task.available",
+            payload={"event_type": "task.available", "data": {}},
+            status="pending",
+            attempt_count=0,
+            next_attempt_at=now,
+            created_at=now,
+        )
+        db.add(delivery)
+        db.commit()
+        delivery_id = delivery.id
+
+    class FakeResponse:
+        status_code = 503
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def stream(self, *args, **kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(webhook_service, "validate_webhook_url", lambda *args, **kwargs: None)
+    monkeypatch.setattr(webhook_service.httpx, "Client", FakeClient)
+
+    with Session() as db:
+        assert webhook_service.deliver_due_webhooks(db) == 0
+        updated = db.get(WebhookDelivery, delivery_id)
+        assert updated.status == "retry"
+        assert updated.attempt_count == 1
+        assert updated.last_http_status == 503
+        assert updated.next_attempt_at > now
+
+    engine.dispose()
