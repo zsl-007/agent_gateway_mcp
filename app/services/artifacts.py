@@ -66,6 +66,7 @@ def upload_task_artifact(
         with target.open("xb") as output:
             output.write(data)
         db.add(artifact)
+        db.flush()
         db.add(TaskEvent(
             task_id=task.id,
             event_type="task.artifact_uploaded",
