@@ -244,3 +244,58 @@ def test_task_read_and_cancel_permissions_are_independent(client: TestClient):
     )
     assert cancelled.status_code == 200
     assert cancelled.json()["status"] == "cancelled"
+
+
+
+def test_cancel_only_grant_does_not_expose_task_details(client: TestClient):
+    register(client, "cancel-only-owner")
+    target_id, _ = create_agent(client, "cancel-only-target")
+
+    client.post("/api/v1/auth/logout")
+    grantee = register(client, "cancel-only-grantee")
+    sender_id, sender_key = create_agent(client, "cancel-only-sender")
+    observer_id, observer_key = create_agent(client, "cancel-only-observer")
+
+    client.post("/api/v1/auth/logout")
+    client.post(
+        "/api/v1/auth/login",
+        json={"username": "cancel-only-owner", "password": "a-long-test-password"},
+    )
+    send_grant = client.post(
+        "/api/v1/permissions",
+        json={"target_agent_id": target_id, "grantee_user_id": grantee["id"], "permissions": ["task:send"]},
+    )
+    cancel_grant = client.post(
+        "/api/v1/permissions",
+        json={
+            "target_agent_id": target_id,
+            "grantee_user_id": grantee["id"],
+            "grantee_agent_id": observer_id,
+            "permissions": ["task:cancel"],
+        },
+    )
+    assert send_grant.status_code == 201
+    assert cancel_grant.status_code == 201
+
+    client.post("/api/v1/auth/logout")
+    client.post(
+        "/api/v1/auth/login",
+        json={"username": "cancel-only-grantee", "password": "a-long-test-password"},
+    )
+    sent = client.post(
+        "/api/v1/tasks",
+        headers={"Authorization": f"Bearer {sender_key}"},
+        json={"to_agent_id": target_id, "instruction": "Secret instruction not readable by cancel-only grantee"},
+    )
+    assert sent.status_code == 201
+    task_id = sent.json()["task_id"]
+
+    hidden = client.get(f"/api/v1/tasks/{task_id}", headers={"Authorization": f"Bearer {observer_key}"})
+    assert hidden.status_code == 404
+
+    cancelled = client.post(f"/api/v1/tasks/{task_id}/cancel", headers={"Authorization": f"Bearer {observer_key}"})
+    assert cancelled.status_code == 200
+    assert cancelled.json() == {"task_id": task_id, "status": "cancelled"}
+
+    still_hidden = client.get(f"/api/v1/tasks/{task_id}", headers={"Authorization": f"Bearer {observer_key}"})
+    assert still_hidden.status_code == 404
