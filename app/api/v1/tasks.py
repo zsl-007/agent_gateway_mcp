@@ -11,6 +11,8 @@ from app.schemas.task import (
     TaskClaimResponse,
     TaskCreateRequest,
     TaskLeaseRequest,
+    TaskProgressRequest,
+    TaskResumeRequest,
     TaskResponse,
     TaskResultRequest,
 )
@@ -23,9 +25,11 @@ from app.services.tasks import (
     list_agent_tasks,
     renew_task_lease,
     retry_task,
+    resume_task,
     serialize_task,
     start_task,
     submit_task_result,
+    update_task_progress,
 )
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -113,6 +117,17 @@ def renew(
     return {"task_id": task_id, "lease_until": renew_task_lease(db, agent, task_id, payload.lease_token)}
 
 
+@router.post("/{task_id}/progress", response_model=TaskResponse)
+def progress(
+    task_id: str,
+    payload: TaskProgressRequest,
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:receive")),
+) -> dict:
+    task = update_task_progress(db, agent, task_id, payload.lease_token, payload.progress, payload.message)
+    return serialize_task(db, task)
+
+
 @router.post("/{task_id}/result", response_model=TaskResponse)
 def result(
     task_id: str,
@@ -161,6 +176,16 @@ def retry(
     agent: Agent = Depends(require_agent_scope("task:send")),
 ) -> dict:
     return serialize_task(db, retry_task(db, agent, task_id))
+
+
+@router.post("/{task_id}/resume", response_model=TaskResponse)
+def resume(
+    task_id: str,
+    payload: TaskResumeRequest,
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:send")),
+) -> dict:
+    return serialize_task(db, resume_task(db, agent, task_id, payload.input_response))
 
 
 @router.post("/{task_id}/archive", response_model=TaskResponse)
