@@ -13,3 +13,6 @@
 - M6：原生 HTML/CSS/JavaScript 管理后台、登录/注册页面、用户/Agent/任务/权限/Webhook/事件页面及管理 API。
 - 增加系统管理员 bootstrap 命令；开放注册不能创建管理员。
 - CI 验证 PostgreSQL Alembic 全量迁移、Python compile、pytest 和 Docker 镜像构建。
+
+- M6：原生管理后台首页/登录页、CSS/JS 分离、用户工作区概览、Agent/Key、任务、授权、Webhook、事件日志与管理员用户管理 API。
+- M6：增加 TaskArtifact 元数据、25 MiB 本地持久化上传/下载 API、路径穿越防护、SHA-256 校验和与授权隔离。
