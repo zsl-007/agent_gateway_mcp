@@ -20,7 +20,7 @@ from app.schemas.task import (
     TaskResultRequest,
 )
 from app.services.agents import heartbeat
-from app.services.permissions import discover_agents as discover_agents_service
+from app.services.permissions import discover_agents as discover_agents_service, permission_granted
 from app.services.tasks import (
     archive_task as archive_task_service,
     cancel_task as cancel_task_service,
@@ -316,7 +316,12 @@ def get_task_result(ctx: Context, task_id: str) -> dict:
 def cancel_task(ctx: Context, task_id: str) -> dict:
     """Cancel a task sent by this Agent or covered by task:cancel permission."""
     with _agent_session(ctx, "task:cancel") as (db, agent):
-        return serialize_task(db, cancel_task_service(db, agent, task_id))
+        task = cancel_task_service(db, agent, task_id)
+        if task.from_agent_id != agent.id and task.to_agent_id != agent.id:
+            target = db.get(Agent, task.to_agent_id)
+            if target is None or not permission_granted(db, target, agent.owner_user_id, "task:read", agent.id):
+                return {"task_id": task.task_id, "status": task.status}
+        return serialize_task(db, task)
 
 
 @mcp.tool()
