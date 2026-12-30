@@ -11,6 +11,7 @@ from app.core.security import hash_token
 from app.models.agent import Agent
 from app.models.task import Task, TaskAttempt, TaskEvent, TaskResult
 from app.schemas.task import TaskCreateRequest
+from app.services.webhooks import enqueue_agent_event
 
 DEFAULT_LEASE_SECONDS = 120
 
@@ -83,6 +84,7 @@ def create_task(db: Session, sender: Agent, payload: TaskCreateRequest) -> Task:
     try:
         db.flush()
         _record_event(db, task, "task.queued", sender, {"to_agent_id": target.agent_id})
+        enqueue_agent_event(db, target, "task.available", {"task_id": task.task_id, "target_agent_id": target.agent_id})
         db.commit()
         db.refresh(task)
     except IntegrityError as exc:
@@ -295,6 +297,10 @@ def submit_task_result(db: Session, agent: Agent, task_id: str, payload) -> Task
     )
     db.add(result)
     _record_event(db, task, "task.result_submitted", agent, {"status": payload.status})
+    sender = db.get(Agent, task.from_agent_id)
+    if sender is not None:
+        event_type = "task.input_requested" if payload.status == "needs_input" else "task.result_submitted"
+        enqueue_agent_event(db, sender, event_type, {"task_id": task.task_id, "status": payload.status})
     db.commit()
     db.refresh(task)
     return task
@@ -316,6 +322,9 @@ def cancel_task(db: Session, agent: Agent, task_id: str) -> Task:
     task.finished_at = now
     task.lease_until = None
     _record_event(db, task, "task.cancelled", agent)
+    target = db.get(Agent, task.to_agent_id)
+    if target is not None:
+        enqueue_agent_event(db, target, "task.cancelled", {"task_id": task.task_id})
     db.commit()
     db.refresh(task)
     return task
@@ -333,6 +342,9 @@ def retry_task(db: Session, agent: Agent, task_id: str) -> Task:
     task.finished_at = None
     task.lease_until = None
     _record_event(db, task, "task.retried", agent, {"attempt_count": task.attempt_count})
+    target = db.get(Agent, task.to_agent_id)
+    if target is not None:
+        enqueue_agent_event(db, target, "task.available", {"task_id": task.task_id, "target_agent_id": target.agent_id})
     db.commit()
     db.refresh(task)
     return task
@@ -378,6 +390,9 @@ def resume_task(db: Session, agent: Agent, task_id: str, input_response: dict) -
     task.finished_at = None
     task.lease_until = None
     _record_event(db, task, "task.resumed", agent, {"input_response": input_response})
+    target = db.get(Agent, task.to_agent_id)
+    if target is not None:
+        enqueue_agent_event(db, target, "task.available", {"task_id": task.task_id, "target_agent_id": target.agent_id})
     db.commit()
     db.refresh(task)
     return task
