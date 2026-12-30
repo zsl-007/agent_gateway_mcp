@@ -18,7 +18,7 @@
 - 开放注册只创建普通用户；用户登录/登出成功。
 - 一个用户可创建多个 Agent；Agent Key 创建时只显示一次，撤销后失效。
 - Agent Key scope 生效，用户只能管理自己拥有的 Agent。
-- 心跳更新在线状态，disabled Agent 不可使用 Key。
+- 心跳更新在线状态；默认 90 秒无心跳由 Worker 标记 offline；disabled Agent 不可使用 Key。
 
 ### M2
 - 默认私有 Agent 不可被其他用户发现；显式授权后可发现。
