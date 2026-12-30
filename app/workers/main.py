@@ -5,6 +5,7 @@ import time
 
 from app.db import SessionLocal
 from app.services.webhooks import deliver_due_webhooks
+from app.services.agents import mark_stale_agents_offline
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -28,7 +29,10 @@ def main() -> None:
     while _running:
         try:
             with SessionLocal() as db:
+                offline_count = mark_stale_agents_offline(db)
                 delivered = deliver_due_webhooks(db, limit=20)
+            if offline_count:
+                logger.info("Marked %s stale Agents offline", offline_count)
             if delivered:
                 logger.info("Delivered %s webhook events", delivered)
         except Exception:
