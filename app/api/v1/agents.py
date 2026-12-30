@@ -10,6 +10,7 @@ from app.schemas.agent import (
     AgentKeyCreatedResponse,
     AgentKeyResponse,
     AgentResponse,
+    AgentUpdateRequest,
 )
 from app.services.agents import (
     create_agent,
@@ -19,6 +20,7 @@ from app.services.agents import (
     list_agent_keys,
     list_agents,
     revoke_agent_key,
+    update_agent,
 )
 
 router = APIRouter(prefix="/agents", tags=["agents"])
@@ -40,6 +42,14 @@ def list_mine(user: CurrentUser, db: DbSession) -> list[Agent]:
 @router.get("/{agent_id}", response_model=AgentResponse)
 def detail(agent_id: str, user: CurrentUser, db: DbSession) -> Agent:
     return get_owned_agent(db, user, agent_id)
+
+
+@router.patch("/{agent_id}", response_model=AgentResponse)
+def update(
+    agent_id: str, payload: AgentUpdateRequest, user: CurrentUser, db: DbSession
+) -> Agent:
+    agent = get_owned_agent(db, user, agent_id)
+    return update_agent(db, agent, payload.model_dump(exclude_unset=True))
 
 
 @router.post("/{agent_id}/keys", response_model=AgentKeyCreatedResponse, status_code=201)
