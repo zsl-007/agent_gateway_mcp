@@ -197,7 +197,16 @@ def _get_valid_attempt(db: Session, agent: Agent, task: Task, lease_token: str) 
     lease_until = task.lease_until
     if lease_until is not None and lease_until.tzinfo is None:
         lease_until = lease_until.replace(tzinfo=timezone.utc)
-    if attempt is None or task.status not in {"claimed", "in_progress"} or lease_until is None or lease_until <= now:
+    execution_deadline = attempt.started_at + timedelta(seconds=task.timeout_seconds) if attempt else None
+    if execution_deadline is not None and execution_deadline.tzinfo is None:
+        execution_deadline = execution_deadline.replace(tzinfo=timezone.utc)
+    if (
+        attempt is None
+        or task.status not in {"claimed", "in_progress"}
+        or lease_until is None
+        or lease_until <= now
+        or (execution_deadline is not None and execution_deadline <= now)
+    ):
         raise HTTPException(status_code=409, detail="Lease is invalid, expired or no longer active")
     return attempt
 
@@ -265,6 +274,12 @@ def cancel_task(db: Session, agent: Agent, task_id: str) -> Task:
     if task.status in {"done", "failed", "cancelled", "expired"}:
         raise HTTPException(status_code=409, detail="Task is already in a terminal state")
     now = datetime.now(timezone.utc)
+    active_attempt = db.scalar(
+        select(TaskAttempt).where(TaskAttempt.task_id == task.id, TaskAttempt.finished_at.is_(None))
+    )
+    if active_attempt:
+        active_attempt.status = "cancelled"
+        active_attempt.finished_at = now
     task.status = "cancelled"
     task.finished_at = now
     task.lease_until = None
