@@ -43,6 +43,21 @@ docker run -d --name agent-gateway \
 
 Gateway 入口默认执行 `alembic upgrade head`，迁移失败时容器启动失败。首次启动前应先备份数据库。
 
+## 初始化系统管理员
+
+公开注册只创建普通用户。首次创建系统管理员时，通过安全 secret 注入一次性环境变量：
+
+```bash
+docker run --rm --network agent-gateway-net \
+  -e DATABASE_URL='postgresql+psycopg://agent_gateway:...@agent-gateway-postgres:5432/agent_gateway' \
+  -e APP_SECRET_KEY='与 Gateway 相同的密钥' \
+  -e BOOTSTRAP_ADMIN_USERNAME='admin' \
+  -e BOOTSTRAP_ADMIN_PASSWORD='一次性设置的强密码' \
+  agent-gateway:0.1.0 python -m app.scripts.bootstrap_admin
+```
+
+不要将管理员密码写入镜像、Git 或长期环境文件。此命令会创建或重置指定账户的管理员角色和密码。
+
 ## Worker
 
 Worker 使用同一镜像，单独运行 Webhook 投递进程。它必须使用与 Gateway 相同的数据库、APP_SECRET_KEY 和数据卷：
