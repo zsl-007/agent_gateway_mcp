@@ -1,0 +1,56 @@
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class CapabilityInput(BaseModel):
+    capability: str = Field(min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=2000)
+    metadata: dict = Field(default_factory=dict)
+
+
+class AgentCreateRequest(BaseModel):
+    agent_name: str = Field(min_length=2, max_length=80, pattern=r"^[A-Za-z0-9_.-]+$")
+    display_name: str | None = Field(default=None, max_length=120)
+    description: str | None = Field(default=None, max_length=4000)
+    roles: list[str] = Field(default_factory=lambda: ["client", "worker"], max_length=2)
+    capabilities: list[CapabilityInput] = Field(default_factory=list, max_length=100)
+    metadata: dict = Field(default_factory=dict)
+
+
+class AgentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    agent_id: str
+    agent_name: str
+    display_name: str | None
+    description: str | None
+    status: str
+    roles: list[str]
+    last_heartbeat_at: datetime | None
+
+
+class AgentKeyCreateRequest(BaseModel):
+    scopes: list[str] = Field(default_factory=lambda: ["agent:read", "agent:heartbeat", "task:send", "task:receive"])
+    expires_at: datetime | None = None
+
+
+class AgentKeyCreatedResponse(BaseModel):
+    key_id: uuid.UUID
+    agent_id: str
+    key: str
+    key_prefix: str
+    scopes: list[str]
+    expires_at: datetime | None
+
+
+class AgentKeyResponse(BaseModel):
+    key_id: uuid.UUID
+    key_prefix: str
+    scopes: list[str]
+    expires_at: datetime | None
+    revoked_at: datetime | None
+    last_used_at: datetime | None
+    created_at: datetime
