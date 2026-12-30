@@ -163,7 +163,7 @@ def claim_next_task(db: Session, agent: Agent) -> dict | None:
         return None
     attempt_number = task.attempt_count + 1
     raw_lease = "agl_" + secrets.token_urlsafe(36)
-    lease_until = now + timedelta(seconds=DEFAULT_LEASE_SECONDS)
+    lease_until = min(now + timedelta(seconds=DEFAULT_LEASE_SECONDS), now + timedelta(seconds=task.timeout_seconds))
     attempt = TaskAttempt(
         task_id=task.id,
         agent_id=agent.id,
@@ -232,7 +232,8 @@ def renew_task_lease(db: Session, agent: Agent, task_id: str, lease_token: str) 
     task = get_task_for_agent(db, agent, task_id)
     attempt = _get_valid_attempt(db, agent, task, lease_token)
     now = datetime.now(timezone.utc)
-    task.lease_until = now + timedelta(seconds=DEFAULT_LEASE_SECONDS)
+    execution_deadline = attempt.started_at + timedelta(seconds=task.timeout_seconds)
+    task.lease_until = min(now + timedelta(seconds=DEFAULT_LEASE_SECONDS), execution_deadline)
     attempt.heartbeat_at = now
     db.commit()
     return task.lease_until
