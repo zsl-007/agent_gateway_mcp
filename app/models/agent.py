@@ -5,10 +5,10 @@ from sqlalchemy import DateTime, ForeignKey, JSON, String, Text, UniqueConstrain
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import Uuid
 
-from app.models.base import Base, UUIDPrimaryKey
+from app.models.base import Base, TimestampMixin, UUIDPrimaryKey
 
 
-class Agent(UUIDPrimaryKey, Base):
+class Agent(UUIDPrimaryKey, TimestampMixin, Base):
     __tablename__ = "agents"
     __table_args__ = (UniqueConstraint("owner_user_id", "agent_name", name="uq_agents_owner_name"),)
 
