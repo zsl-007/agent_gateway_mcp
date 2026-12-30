@@ -5,7 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1
 
 WORKDIR /app
-RUN addgroup --system gateway && adduser --system --ingroup gateway gateway
+RUN addgroup --system gateway && adduser --system --ingroup gateway gateway && mkdir -p /data && chown -R gateway:gateway /data
 COPY pyproject.toml README.md ./
 COPY app ./app
 COPY migrations ./migrations
