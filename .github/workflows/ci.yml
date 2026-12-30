@@ -45,10 +45,12 @@ jobs:
         run: docker build -t agent-gateway:ci .
       - name: Smoke test Docker Run deployment
         env:
-          DATABASE_URL: postgresql+psycopg://agent_gateway:agent_gateway@localhost:5432/agent_gateway
+          DATABASE_URL: postgresql+psycopg://agent_gateway:ci-password@localhost:5432/agent_gateway
           APP_SECRET_KEY: test-only-secret-key-at-least-32-characters
         run: |
+          docker volume create agent-gateway-smoke-data
           docker run -d --name agent-gateway-smoke --network host \
+            -v agent-gateway-smoke-data:/data \
             -e RUN_MIGRATIONS=0 \
             -e DATABASE_URL="$DATABASE_URL" \
             -e APP_SECRET_KEY="$APP_SECRET_KEY" \
