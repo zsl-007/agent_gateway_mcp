@@ -103,10 +103,7 @@ def get_task_for_agent(db: Session, agent: Agent, task_id: str) -> Task:
     if task.from_agent_id == agent.id or task.to_agent_id == agent.id:
         return task
     target = db.get(Agent, task.to_agent_id)
-    if target is None or not (
-        permission_granted(db, target, agent.owner_user_id, "task:read", agent.id)
-        or permission_granted(db, target, agent.owner_user_id, "task:cancel", agent.id)
-    ):
+    if target is None or not permission_granted(db, target, agent.owner_user_id, "task:read", agent.id):
         raise HTTPException(status_code=404, detail="Task not found")
     return task
 
@@ -327,11 +324,13 @@ def submit_task_result(db: Session, agent: Agent, task_id: str, payload) -> Task
     return task
 
 def cancel_task(db: Session, agent: Agent, task_id: str) -> Task:
-    task = get_task_for_agent(db, agent, task_id)
-    if task.from_agent_id != agent.id:
+    task = db.scalar(select(Task).where(Task.task_id == task_id))
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if task.from_agent_id != agent.id and task.to_agent_id != agent.id:
         target = db.get(Agent, task.to_agent_id)
         if target is None or not permission_granted(db, target, agent.owner_user_id, "task:cancel", agent.id):
-            raise HTTPException(status_code=403, detail="Only the sender or an authorized task:cancel grantee can cancel this task")
+            raise HTTPException(status_code=403, detail="Only the sender, receiver or an authorized task:cancel grantee can cancel this task")
     if task.status in {"done", "failed", "cancelled", "expired"}:
         raise HTTPException(status_code=409, detail="Task is already in a terminal state")
     now = datetime.now(timezone.utc)
