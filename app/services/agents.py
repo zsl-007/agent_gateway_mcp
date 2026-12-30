@@ -11,6 +11,7 @@ from app.core.security import create_agent_key as generate_agent_key, hash_token
 from app.models.agent import Agent, AgentCapability, AgentKey
 from app.models.user import User
 from app.schemas.agent import AgentCreateRequest, AgentKeyCreateRequest
+from app.services.audit import record_audit
 
 
 def create_agent(db: Session, owner: User, payload: AgentCreateRequest) -> Agent:
@@ -31,6 +32,8 @@ def create_agent(db: Session, owner: User, payload: AgentCreateRequest) -> Agent
     ]
     db.add(agent)
     try:
+        db.flush()
+        record_audit(db, "agent.created", "agent", agent.id, actor_user_id=owner.id, details={"agent_name": agent.agent_name, "visibility": agent.visibility})
         db.commit()
         db.refresh(agent)
     except IntegrityError as exc:
@@ -60,6 +63,7 @@ def update_agent(db: Session, agent: Agent, changes: dict) -> Agent:
             setattr(agent, field, changes[field])
     if changes.get("metadata") is not None:
         agent.metadata_json = changes["metadata"]
+    record_audit(db, "agent.updated", "agent", agent.id, actor_user_id=agent.owner_user_id, details={"fields": sorted(changes.keys())})
     db.commit()
     db.refresh(agent)
     return agent
@@ -77,6 +81,8 @@ def create_agent_key_record(db: Session, agent: Agent, payload: AgentKeyCreateRe
         created_at=now,
     )
     db.add(record)
+    db.flush()
+    record_audit(db, "agent_key.created", "agent_key", record.id, actor_user_id=agent.owner_user_id, details={"agent_id": agent.agent_id, "key_prefix": record.key_prefix, "scopes": record.scopes})
     db.commit()
     db.refresh(record)
     return record, raw_key
@@ -92,6 +98,7 @@ def revoke_agent_key(db: Session, agent: Agent, key_id: uuid.UUID) -> None:
     if key is None:
         raise HTTPException(status_code=404, detail="Agent Key not found")
     key.revoked_at = datetime.now(timezone.utc)
+    record_audit(db, "agent_key.revoked", "agent_key", key.id, actor_user_id=agent.owner_user_id, details={"agent_id": agent.agent_id})
     db.commit()
 
 
