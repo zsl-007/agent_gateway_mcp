@@ -112,12 +112,25 @@ def test_task_full_lifecycle(client: TestClient):
         headers={"Authorization": f"Bearer {worker_key}"},
         json={
             "lease_token": lease["lease_token"],
+            "attempt_id": lease["attempt_id"],
             "status": "done",
             "result": {"summary": "Report completed"},
         },
     )
     assert completed.status_code == 200
     assert completed.json()["status"] == "done"
+
+    duplicate_result = client.post(
+        f"/api/v1/tasks/{lease['task']['task_id']}/result",
+        headers={"Authorization": f"Bearer {worker_key}"},
+        json={
+            "lease_token": lease["lease_token"],
+            "attempt_id": lease["attempt_id"],
+            "status": "done",
+            "result": {"summary": "Report completed"},
+        },
+    )
+    assert duplicate_result.status_code == 200
 
     result = client.get(
         f"/api/v1/tasks/{lease['task']['task_id']}/result",
