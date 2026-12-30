@@ -11,6 +11,7 @@ from app.config import get_settings
 from app.core.security import hash_token
 from app.db import SessionLocal
 from app.models.agent import Agent, AgentKey
+from app.models.user import User
 from app.models.task import TaskResult
 from app.schemas.permission import AgentDiscoverRequest
 from app.schemas.task import (
@@ -81,7 +82,8 @@ class AgentKeyAuthASGI:
                 await self._unauthorized(send)
                 return
             agent = db.get(Agent, key.agent_id)
-            if agent is None or agent.status == "disabled":
+            owner = db.get(User, agent.owner_user_id) if agent else None
+            if agent is None or agent.status == "disabled" or owner is None or owner.status != "active":
                 await self._unauthorized(send)
                 return
             key.last_used_at = now
