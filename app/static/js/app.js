@@ -170,7 +170,7 @@
           } catch (err) { toast(err.message); }
         }));
       }
-      if (["done", "failed", "cancelled", "expired"].includes(task.status)) {
+      if (!task.archived_at && ["done", "failed", "cancelled", "expired"].includes(task.status)) {
         actions.append(actionButton("归档", async () => {
           try {
             await gatewayApi(`/admin/tasks/${task.task_id}/archive`, { method: "POST" });
