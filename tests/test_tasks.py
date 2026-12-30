@@ -100,6 +100,13 @@ def test_task_full_lifecycle(client: TestClient):
     assert started.status_code == 200
     assert started.json()["status"] == "in_progress"
 
+    progress = client.post(
+        f"/api/v1/tasks/{lease['task']['task_id']}/progress",
+        headers={"Authorization": f"Bearer {worker_key}"},
+        json={"lease_token": lease["lease_token"], "progress": {"percent": 50}, "message": "Halfway"},
+    )
+    assert progress.status_code == 200
+
     renewed = client.post(
         f"/api/v1/tasks/{lease['task']['task_id']}/renew",
         headers={"Authorization": f"Bearer {worker_key}"},
@@ -270,3 +277,52 @@ def test_cancel_invalidates_active_worker_lease(client: TestClient):
         },
     )
     assert late_result.status_code == 409
+
+
+
+def test_needs_input_can_be_resumed_with_user_context(client: TestClient):
+    _, sender_key = register_and_create_agent(client, "input-owner", "sender")
+    worker_id, worker_key = create_agent_and_key(client, "worker")
+    sent = client.post(
+        "/api/v1/tasks",
+        headers={"Authorization": f"Bearer {sender_key}"},
+        json={"to_agent_id": worker_id, "instruction": "Prepare a travel plan"},
+    )
+    task_id = sent.json()["task_id"]
+
+    first = client.post("/api/v1/tasks/claim", headers={"Authorization": f"Bearer {worker_key}"}).json()
+    needs_input = client.post(
+        f"/api/v1/tasks/{task_id}/result",
+        headers={"Authorization": f"Bearer {worker_key}"},
+        json={
+            "lease_token": first["lease_token"],
+            "attempt_id": first["attempt_id"],
+            "status": "needs_input",
+            "input_request": {"question": "What is the destination?", "required": ["destination"]},
+        },
+    )
+    assert needs_input.status_code == 200
+    assert needs_input.json()["status"] == "needs_input"
+
+    resumed = client.post(
+        f"/api/v1/tasks/{task_id}/resume",
+        headers={"Authorization": f"Bearer {sender_key}"},
+        json={"input_response": {"destination": "Lisbon"}},
+    )
+    assert resumed.status_code == 200
+    assert resumed.json()["status"] == "queued"
+
+    second = client.post("/api/v1/tasks/claim", headers={"Authorization": f"Bearer {worker_key}"}).json()
+    assert second["attempt_number"] == 2
+    done = client.post(
+        f"/api/v1/tasks/{task_id}/result",
+        headers={"Authorization": f"Bearer {worker_key}"},
+        json={
+            "lease_token": second["lease_token"],
+            "attempt_id": second["attempt_id"],
+            "status": "done",
+            "result": {"destination": "Lisbon"},
+        },
+    )
+    assert done.status_code == 200
+    assert done.json()["status"] == "done"
