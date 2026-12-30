@@ -132,6 +132,18 @@ def test_task_full_lifecycle(client: TestClient):
     )
     assert duplicate_result.status_code == 200
 
+    conflicting_result = client.post(
+        f"/api/v1/tasks/{lease['task']['task_id']}/result",
+        headers={"Authorization": f"Bearer {worker_key}"},
+        json={
+            "lease_token": lease["lease_token"],
+            "attempt_id": lease["attempt_id"],
+            "status": "done",
+            "result": {"summary": "Conflicting content"},
+        },
+    )
+    assert conflicting_result.status_code == 409
+
     result = client.get(
         f"/api/v1/tasks/{lease['task']['task_id']}/result",
         headers={"Authorization": f"Bearer {sender_key}"},
@@ -165,3 +177,96 @@ def test_cross_user_task_dispatch_is_denied_without_grant(client: TestClient):
         json={"to_agent_id": worker_id, "instruction": "Must not cross tenant"},
     )
     assert response.status_code == 403
+
+
+
+def test_retry_creates_new_attempt_and_old_attempt_cannot_override(client: TestClient):
+    _, sender_key = register_and_create_agent(client, "retry-owner", "sender")
+    worker_id, worker_key = create_agent_and_key(client, "worker")
+    sent = client.post(
+        "/api/v1/tasks",
+        headers={"Authorization": f"Bearer {sender_key}"},
+        json={"to_agent_id": worker_id, "instruction": "Retry this task"},
+    )
+    task_id = sent.json()["task_id"]
+
+    first_claim = client.post("/api/v1/tasks/claim", headers={"Authorization": f"Bearer {worker_key}"})
+    first = first_claim.json()
+    failed = client.post(
+        f"/api/v1/tasks/{task_id}/result",
+        headers={"Authorization": f"Bearer {worker_key}"},
+        json={
+            "lease_token": first["lease_token"],
+            "attempt_id": first["attempt_id"],
+            "status": "failed",
+            "error": {"code": "TEMPORARY", "message": "Try again"},
+        },
+    )
+    assert failed.status_code == 200
+    assert failed.json()["status"] == "failed"
+
+    retried = client.post(
+        f"/api/v1/tasks/{task_id}/retry",
+        headers={"Authorization": f"Bearer {sender_key}"},
+    )
+    assert retried.status_code == 200
+    assert retried.json()["status"] == "queued"
+
+    second = client.post("/api/v1/tasks/claim", headers={"Authorization": f"Bearer {worker_key}"}).json()
+    assert second["attempt_number"] == 2
+
+    stale = client.post(
+        f"/api/v1/tasks/{task_id}/result",
+        headers={"Authorization": f"Bearer {worker_key}"},
+        json={
+            "lease_token": first["lease_token"],
+            "attempt_id": first["attempt_id"],
+            "status": "done",
+            "result": {"summary": "Stale attempt"},
+        },
+    )
+    assert stale.status_code == 409
+
+    done = client.post(
+        f"/api/v1/tasks/{task_id}/result",
+        headers={"Authorization": f"Bearer {worker_key}"},
+        json={
+            "lease_token": second["lease_token"],
+            "attempt_id": second["attempt_id"],
+            "status": "done",
+            "result": {"summary": "Final attempt"},
+        },
+    )
+    assert done.status_code == 200
+    assert done.json()["status"] == "done"
+
+
+def test_cancel_invalidates_active_worker_lease(client: TestClient):
+    _, sender_key = register_and_create_agent(client, "cancel-owner", "sender")
+    worker_id, worker_key = create_agent_and_key(client, "worker")
+    sent = client.post(
+        "/api/v1/tasks",
+        headers={"Authorization": f"Bearer {sender_key}"},
+        json={"to_agent_id": worker_id, "instruction": "Cancel me"},
+    )
+    task_id = sent.json()["task_id"]
+    claim = client.post("/api/v1/tasks/claim", headers={"Authorization": f"Bearer {worker_key}"}).json()
+
+    cancelled = client.post(
+        f"/api/v1/tasks/{task_id}/cancel",
+        headers={"Authorization": f"Bearer {sender_key}"},
+    )
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
+
+    late_result = client.post(
+        f"/api/v1/tasks/{task_id}/result",
+        headers={"Authorization": f"Bearer {worker_key}"},
+        json={
+            "lease_token": claim["lease_token"],
+            "attempt_id": claim["attempt_id"],
+            "status": "done",
+            "result": {"summary": "Too late"},
+        },
+    )
+    assert late_result.status_code == 409
