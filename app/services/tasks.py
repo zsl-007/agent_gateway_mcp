@@ -12,6 +12,7 @@ from app.models.agent import Agent
 from app.models.task import Task, TaskAttempt, TaskEvent, TaskResult
 from app.schemas.task import TaskCreateRequest
 from app.services.webhooks import enqueue_agent_event
+from app.services.permissions import permission_granted
 
 DEFAULT_LEASE_SECONDS = 120
 
@@ -51,8 +52,10 @@ def create_task(db: Session, sender: Agent, payload: TaskCreateRequest) -> Task:
     target = db.scalar(select(Agent).where(Agent.agent_id == payload.to_agent_id))
     if target is None or target.status == "disabled":
         raise HTTPException(status_code=404, detail="Target Agent not found")
-    if target.owner_user_id != sender.owner_user_id:
-        raise HTTPException(status_code=403, detail="Cross-user task dispatch requires an explicit grant")
+    if target.owner_user_id != sender.owner_user_id and not permission_granted(
+        db, target, sender.owner_user_id, "task:send", sender.id
+    ):
+        raise HTTPException(status_code=403, detail="Cross-user task dispatch requires an explicit task:send grant")
     if payload.idempotency_key:
         existing = db.scalar(select(Task).where(
             Task.tenant_id == sender.owner_user_id,
