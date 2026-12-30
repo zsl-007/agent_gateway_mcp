@@ -267,6 +267,9 @@ def test_webhook_503_schedules_retry(monkeypatch):
         assert updated.status == "retry"
         assert updated.attempt_count == 1
         assert updated.last_http_status == 503
-        assert updated.next_attempt_at > now
+        retry_at = updated.next_attempt_at
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=timezone.utc)
+        assert retry_at > now
 
     engine.dispose()
