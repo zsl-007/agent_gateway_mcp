@@ -60,5 +60,11 @@ def test_user_scoped_admin_overview_and_system_admin_guard(client: TestClient):
     assert overview.json()["agents_total"] == 1
     assert overview.json()["system_role"] == "user"
 
+    audit = client.get("/api/v1/admin/audit")
+    assert audit.status_code == 200
+    actions = {item["action"] for item in audit.json()}
+    assert "user.registered" in actions
+    assert "agent.created" in actions
+
     users = client.get("/api/v1/admin/users")
     assert users.status_code == 403
