@@ -134,3 +134,33 @@ def test_cross_user_discovery_and_dispatch_require_explicit_grants(client: TestC
     )
     assert discovery_after_revoke.status_code == 200
     assert discovery_after_revoke.json() == []
+
+
+
+def test_public_discovery_does_not_grant_task_send(client: TestClient):
+    register(client, "public-owner")
+    public_agent = client.post(
+        "/api/v1/agents",
+        json={"agent_name": "public-agent", "visibility": "public"},
+    )
+    assert public_agent.status_code == 201
+    public_id = public_agent.json()["agent_id"]
+
+    client.post("/api/v1/auth/logout")
+    register(client, "public-viewer")
+    sender_id, sender_key = create_agent(client, "viewer-sender")
+
+    discovered = client.post(
+        "/api/v1/agents/discover",
+        headers={"Authorization": f"Bearer {sender_key}"},
+        json={"query": "public-agent"},
+    )
+    assert discovered.status_code == 200
+    assert [item["agent_id"] for item in discovered.json()] == [public_id]
+
+    denied = client.post(
+        "/api/v1/tasks",
+        headers={"Authorization": f"Bearer {sender_key}"},
+        json={"to_agent_id": public_id, "instruction": "Discovery is not dispatch permission"},
+    )
+    assert denied.status_code == 403
