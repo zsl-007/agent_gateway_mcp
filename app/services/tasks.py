@@ -103,7 +103,10 @@ def get_task_for_agent(db: Session, agent: Agent, task_id: str) -> Task:
     if task.from_agent_id == agent.id or task.to_agent_id == agent.id:
         return task
     target = db.get(Agent, task.to_agent_id)
-    if target is None or not permission_granted(db, target, agent.owner_user_id, "task:read", agent.id):
+    if target is None or not (
+        permission_granted(db, target, agent.owner_user_id, "task:read", agent.id)
+        or permission_granted(db, target, agent.owner_user_id, "task:cancel", agent.id)
+    ):
         raise HTTPException(status_code=404, detail="Task not found")
     return task
 
