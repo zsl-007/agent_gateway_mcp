@@ -1,0 +1,286 @@
+import secrets
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from fastapi import HTTPException
+from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.security import hash_token
+from app.models.agent import Agent
+from app.models.task import Task, TaskAttempt, TaskEvent, TaskResult
+from app.schemas.task import TaskCreateRequest
+
+DEFAULT_LEASE_SECONDS = 120
+
+
+def _task_response_source(task: Task) -> Task:
+    return task
+
+
+def _record_event(db: Session, task: Task, event_type: str, agent: Agent | None, payload: dict | None = None) -> None:
+    db.add(TaskEvent(
+        task_id=task.id,
+        event_type=event_type,
+        actor_agent_id=agent.id if agent else None,
+        event_data=payload or {},
+        created_at=datetime.now(timezone.utc),
+    ))
+
+
+def create_task(db: Session, sender: Agent, payload: TaskCreateRequest) -> Task:
+    target = db.scalar(select(Agent).where(Agent.agent_id == payload.to_agent_id))
+    if target is None or target.status == "disabled":
+        raise HTTPException(status_code=404, detail="Target Agent not found")
+    if target.owner_user_id != sender.owner_user_id:
+        raise HTTPException(status_code=403, detail="Cross-user task dispatch requires an explicit grant")
+    if payload.idempotency_key:
+        existing = db.scalar(select(Task).where(
+            Task.tenant_id == sender.owner_user_id,
+            Task.from_agent_id == sender.id,
+            Task.idempotency_key == payload.idempotency_key,
+        ))
+        if existing:
+            if existing.to_agent_id != target.id or existing.instruction != payload.instruction:
+                raise HTTPException(status_code=409, detail="Idempotency key was used with a different task")
+            return existing
+
+    task = Task(
+        task_id=payload.task_id or "tsk_" + secrets.token_urlsafe(15),
+        tenant_id=sender.owner_user_id,
+        client_id=payload.clientid,
+        from_agent_id=sender.id,
+        to_agent_id=target.id,
+        instruction=payload.instruction,
+        status="queued",
+        priority=payload.priority,
+        timeout_seconds=payload.timeout,
+        deadline=payload.deadline,
+        max_attempts=3,
+        attempt_count=0,
+        idempotency_key=payload.idempotency_key,
+        metadata_json=payload.metadata,
+    )
+    db.add(task)
+    try:
+        db.flush()
+        _record_event(db, task, "task.queued", sender, {"to_agent_id": target.agent_id})
+        db.commit()
+        db.refresh(task)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Task ID or idempotency key already exists") from exc
+    return task
+
+
+def get_task_for_agent(db: Session, agent: Agent, task_id: str) -> Task:
+    task = db.scalar(
+        select(Task).where(
+            Task.task_id == task_id,
+            or_(Task.from_agent_id == agent.id, Task.to_agent_id == agent.id),
+        )
+    )
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return task
+
+
+def list_agent_tasks(db: Session, agent: Agent, status_filter: str | None = None) -> list[Task]:
+    statement = select(Task).where(or_(Task.from_agent_id == agent.id, Task.to_agent_id == agent.id))
+    if status_filter:
+        statement = statement.where(Task.status == status_filter)
+    return list(db.scalars(statement.order_by(Task.created_at.desc()).limit(200)).all())
+
+
+def _expire_agent_leases(db: Session, agent: Agent, now: datetime) -> None:
+    expired = db.scalars(
+        select(Task).where(
+            Task.to_agent_id == agent.id,
+            Task.status.in_(["claimed", "in_progress"]),
+            Task.lease_until.is_not(None),
+            Task.lease_until < now,
+        ).with_for_update(skip_locked=True)
+    ).all()
+    for task in expired:
+        attempt = db.scalar(
+            select(TaskAttempt).where(
+                TaskAttempt.task_id == task.id,
+                TaskAttempt.finished_at.is_(None),
+            ).order_by(TaskAttempt.attempt_number.desc()).with_for_update()
+        )
+        if attempt:
+            attempt.status = "lease_expired"
+            attempt.finished_at = now
+            attempt.error_message = "Worker lease expired"
+        task.lease_until = None
+        if task.attempt_count >= task.max_attempts:
+            task.status = "failed"
+            task.finished_at = now
+            _record_event(db, task, "task.failed", agent, {"reason": "lease_expired", "attempt_count": task.attempt_count})
+        else:
+            task.status = "queued"
+            _record_event(db, task, "task.requeued", agent, {"reason": "lease_expired"})
+    db.flush()
+
+
+def claim_next_task(db: Session, agent: Agent) -> dict | None:
+    now = datetime.now(timezone.utc)
+    _expire_agent_leases(db, agent, now)
+    expired_deadlines = db.scalars(
+        select(Task).where(Task.to_agent_id == agent.id, Task.status == "queued", Task.deadline < now)
+    ).all()
+    for task in expired_deadlines:
+        task.status = "expired"
+        task.finished_at = now
+        _record_event(db, task, "task.expired", agent, {"reason": "deadline"})
+    task = db.scalar(
+        select(Task).where(
+            Task.to_agent_id == agent.id,
+            Task.status == "queued",
+            or_(Task.deadline.is_(None), Task.deadline >= now),
+        ).order_by(Task.priority.desc(), Task.created_at.asc()).limit(1).with_for_update(skip_locked=True)
+    )
+    if task is None:
+        db.commit()
+        return None
+    attempt_number = task.attempt_count + 1
+    raw_lease = "agl_" + secrets.token_urlsafe(36)
+    lease_until = now + timedelta(seconds=DEFAULT_LEASE_SECONDS)
+    attempt = TaskAttempt(
+        task_id=task.id,
+        agent_id=agent.id,
+        attempt_number=attempt_number,
+        lease_token_hash=hash_token(raw_lease),
+        started_at=now,
+        heartbeat_at=now,
+        status="claimed",
+    )
+    task.attempt_count = attempt_number
+    task.status = "claimed"
+    task.lease_until = lease_until
+    db.add(attempt)
+    _record_event(db, task, "task.claimed", agent, {"attempt_number": attempt_number})
+    db.commit()
+    db.refresh(task)
+    db.refresh(attempt)
+    return {"task": task, "attempt": attempt, "lease_token": raw_lease, "lease_until": lease_until}
+
+
+def _get_valid_attempt(db: Session, agent: Agent, task: Task, lease_token: str) -> TaskAttempt:
+    attempt = db.scalar(
+        select(TaskAttempt).where(
+            TaskAttempt.task_id == task.id,
+            TaskAttempt.agent_id == agent.id,
+            TaskAttempt.lease_token_hash == hash_token(lease_token),
+            TaskAttempt.finished_at.is_(None),
+        )
+    )
+    now = datetime.now(timezone.utc)
+    lease_until = task.lease_until
+    if lease_until is not None and lease_until.tzinfo is None:
+        lease_until = lease_until.replace(tzinfo=timezone.utc)
+    if attempt is None or task.status not in {"claimed", "in_progress"} or lease_until is None or lease_until <= now:
+        raise HTTPException(status_code=409, detail="Lease is invalid, expired or no longer active")
+    return attempt
+
+
+def start_task(db: Session, agent: Agent, task_id: str, lease_token: str) -> Task:
+    task = get_task_for_agent(db, agent, task_id)
+    if task.to_agent_id != agent.id:
+        raise HTTPException(status_code=403, detail="Only the target Agent can start this task")
+    attempt = _get_valid_attempt(db, agent, task, lease_token)
+    if task.status != "claimed":
+        raise HTTPException(status_code=409, detail="Task is not in claimed state")
+    now = datetime.now(timezone.utc)
+    task.status = "in_progress"
+    attempt.status = "in_progress"
+    attempt.heartbeat_at = now
+    _record_event(db, task, "task.started", agent)
+    db.commit()
+    db.refresh(task)
+    return task
+
+
+def renew_task_lease(db: Session, agent: Agent, task_id: str, lease_token: str) -> datetime:
+    task = get_task_for_agent(db, agent, task_id)
+    attempt = _get_valid_attempt(db, agent, task, lease_token)
+    now = datetime.now(timezone.utc)
+    task.lease_until = now + timedelta(seconds=DEFAULT_LEASE_SECONDS)
+    attempt.heartbeat_at = now
+    db.commit()
+    return task.lease_until
+
+
+def submit_task_result(db: Session, agent: Agent, task_id: str, payload) -> Task:
+    task = get_task_for_agent(db, agent, task_id)
+    if task.to_agent_id != agent.id:
+        raise HTTPException(status_code=403, detail="Only the target Agent can submit a result")
+    attempt = _get_valid_attempt(db, agent, task, payload.lease_token)
+    now = datetime.now(timezone.utc)
+    attempt.status = payload.status
+    attempt.finished_at = now
+    task.status = payload.status
+    task.lease_until = None
+    if payload.status in {"done", "failed"}:
+        task.finished_at = now
+    result = TaskResult(
+        task_id=task.id,
+        attempt_id=attempt.id,
+        status=payload.status,
+        result_data=payload.result,
+        error_data=payload.error,
+        input_request=payload.input_request,
+        artifacts=payload.artifacts,
+        created_at=now,
+    )
+    db.add(result)
+    _record_event(db, task, "task.result_submitted", agent, {"status": payload.status})
+    db.commit()
+    db.refresh(task)
+    return task
+
+
+def cancel_task(db: Session, agent: Agent, task_id: str) -> Task:
+    task = get_task_for_agent(db, agent, task_id)
+    if task.from_agent_id != agent.id:
+        raise HTTPException(status_code=403, detail="Only the sending Agent can cancel this task")
+    if task.status in {"done", "failed", "cancelled", "expired"}:
+        raise HTTPException(status_code=409, detail="Task is already in a terminal state")
+    now = datetime.now(timezone.utc)
+    task.status = "cancelled"
+    task.finished_at = now
+    task.lease_until = None
+    _record_event(db, task, "task.cancelled", agent)
+    db.commit()
+    db.refresh(task)
+    return task
+
+
+def retry_task(db: Session, agent: Agent, task_id: str) -> Task:
+    task = get_task_for_agent(db, agent, task_id)
+    if task.from_agent_id != agent.id:
+        raise HTTPException(status_code=403, detail="Only the sending Agent can retry this task")
+    if task.status not in {"failed", "needs_input"}:
+        raise HTTPException(status_code=409, detail="Only failed or needs_input tasks can be retried")
+    if task.attempt_count >= task.max_attempts:
+        raise HTTPException(status_code=409, detail="Task has reached maximum attempts")
+    task.status = "queued"
+    task.finished_at = None
+    task.lease_until = None
+    _record_event(db, task, "task.retried", agent, {"attempt_count": task.attempt_count})
+    db.commit()
+    db.refresh(task)
+    return task
+
+
+def archive_task(db: Session, agent: Agent, task_id: str) -> Task:
+    task = get_task_for_agent(db, agent, task_id)
+    now = datetime.now(timezone.utc)
+    if task.status not in {"done", "failed", "cancelled", "expired"}:
+        raise HTTPException(status_code=409, detail="Only terminal tasks can be archived")
+    task.archived_at = now
+    _record_event(db, task, "task.archived", agent)
+    db.commit()
+    db.refresh(task)
+    return task
