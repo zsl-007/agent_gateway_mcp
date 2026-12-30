@@ -56,7 +56,8 @@ jobs:
             agent-gateway:ci
           cleanup() {
             docker logs agent-gateway-smoke || true
-            docker rm -f agent-gateway-smoke || true
+            docker logs agent-gateway-worker-smoke || true
+            docker rm -f agent-gateway-smoke agent-gateway-worker-smoke || true
           }
           trap cleanup EXIT
           for attempt in $(seq 1 30); do
@@ -67,3 +68,10 @@ jobs:
           done
           curl --fail http://127.0.0.1:8000/
           curl --fail http://127.0.0.1:8000/login
+          docker run -d --name agent-gateway-worker-smoke --network host \
+            -e RUN_MIGRATIONS=0 \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e APP_SECRET_KEY="$APP_SECRET_KEY" \
+            agent-gateway:ci python -m app.workers.main
+          sleep 3
+          docker logs agent-gateway-worker-smoke | grep "Webhook delivery worker started"
