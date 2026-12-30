@@ -243,7 +243,36 @@ def submit_task_result(db: Session, agent: Agent, task_id: str, payload) -> Task
     task = get_task_for_agent(db, agent, task_id)
     if task.to_agent_id != agent.id:
         raise HTTPException(status_code=403, detail="Only the target Agent can submit a result")
+
+    attempt = db.scalar(
+        select(TaskAttempt).where(
+            TaskAttempt.id == payload.attempt_id,
+            TaskAttempt.task_id == task.id,
+            TaskAttempt.agent_id == agent.id,
+            TaskAttempt.lease_token_hash == hash_token(payload.lease_token),
+        )
+    )
+    if attempt is None:
+        raise HTTPException(status_code=409, detail="Attempt or Lease does not match this task")
+    existing_result = db.scalar(select(TaskResult).where(TaskResult.attempt_id == attempt.id))
+    if existing_result is not None:
+        same_payload = (
+            existing_result.status == payload.status
+            and existing_result.result_data == payload.result
+            and existing_result.error_data == payload.error
+            and existing_result.input_request == payload.input_request
+            and existing_result.artifacts == payload.artifacts
+        )
+        if same_payload:
+            return task
+        raise HTTPException(status_code=409, detail="A different result was already submitted for this attempt")
+
+    if attempt.finished_at is not None:
+        raise HTTPException(status_code=409, detail="Attempt is already finished")
     attempt = _get_valid_attempt(db, agent, task, payload.lease_token)
+    if attempt.id != payload.attempt_id:
+        raise HTTPException(status_code=409, detail="Attempt is no longer current")
+
     now = datetime.now(timezone.utc)
     attempt.status = payload.status
     attempt.finished_at = now
@@ -266,7 +295,6 @@ def submit_task_result(db: Session, agent: Agent, task_id: str, payload) -> Task
     db.commit()
     db.refresh(task)
     return task
-
 
 def cancel_task(db: Session, agent: Agent, task_id: str) -> Task:
     task = get_task_for_agent(db, agent, task_id)
