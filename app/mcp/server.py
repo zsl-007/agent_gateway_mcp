@@ -1,5 +1,5 @@
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -17,21 +17,21 @@ from app.schemas.task import (
     TaskResultRequest,
 )
 from app.services.agents import heartbeat
-from app.services.permissions import discover_agents
+from app.services.permissions import discover_agents as discover_agents_service
 from app.services.tasks import (
-    archive_task,
-    cancel_task,
+    archive_task as archive_task_service,
+    cancel_task as cancel_task_service,
     claim_next_task,
     create_task,
     get_task_for_agent,
     list_agent_tasks,
-    renew_task_lease,
-    resume_task,
-    retry_task,
+    renew_task_lease as renew_task_lease_service,
+    resume_task as resume_task_service,
+    retry_task as retry_task_service,
     serialize_task,
     start_task,
-    submit_task_result,
-    update_task_progress,
+    submit_task_result as submit_task_result_service,
+    update_task_progress as update_task_progress_service,
 )
 
 mcp = FastMCP(
@@ -67,7 +67,7 @@ class AgentKeyAuthASGI:
                     AgentKey.revoked_at.is_(None),
                 )
             )
-            now = datetime.now().astimezone()
+            now = datetime.now(timezone.utc)
             expires_at = key.expires_at if key else None
             if expires_at is not None and expires_at.tzinfo is None:
                 expires_at = expires_at.replace(tzinfo=now.tzinfo)
@@ -131,7 +131,7 @@ def discover_agents(ctx: Context, query: str | None = None, capability: str | No
     """Discover Agents that are owned by this user, public, or explicitly shared."""
     with _agent_session(ctx, "agent:discover") as (db, agent):
         request = AgentDiscoverRequest(query=query, capability=capability, limit=limit)
-        results = discover_agents(db, agent, request.query, request.capability, request.limit)
+        results = discover_agents_service(db, agent, request.query, request.capability, request.limit)
         return [
             {
                 "agent_id": item.agent_id,
@@ -221,7 +221,7 @@ def start_task_execution(ctx: Context, task_id: str, lease_token: str) -> dict:
 def renew_task_lease(ctx: Context, task_id: str, lease_token: str) -> dict:
     """Renew an active Lease without exceeding the task timeout."""
     with _agent_session(ctx, "task:receive") as (db, agent):
-        expiry = renew_task_lease(db, agent, task_id, lease_token)
+        expiry = renew_task_lease_service(db, agent, task_id, lease_token)
         return {"task_id": task_id, "lease_until": expiry.isoformat()}
 
 
@@ -229,7 +229,7 @@ def renew_task_lease(ctx: Context, task_id: str, lease_token: str) -> dict:
 def update_task_progress(ctx: Context, task_id: str, lease_token: str, progress: dict, message: str | None = None) -> dict:
     """Append a progress event for the active attempt."""
     with _agent_session(ctx, "task:receive") as (db, agent):
-        task = update_task_progress(db, agent, task_id, lease_token, progress, message)
+        task = update_task_progress_service(db, agent, task_id, lease_token, progress, message)
         return serialize_task(db, task)
 
 
@@ -256,7 +256,7 @@ def submit_task_result(
             input_request=input_request,
             artifacts=artifacts or [],
         )
-        task = submit_task_result(db, agent, task_id, payload)
+        task = submit_task_result_service(db, agent, task_id, payload)
         return serialize_task(db, task)
 
 
@@ -284,28 +284,28 @@ def get_task_result(ctx: Context, task_id: str) -> dict:
 def cancel_task(ctx: Context, task_id: str) -> dict:
     """Cancel a task sent by this Agent or covered by task:cancel permission."""
     with _agent_session(ctx, "task:cancel") as (db, agent):
-        return serialize_task(db, cancel_task(db, agent, task_id))
+        return serialize_task(db, cancel_task_service(db, agent, task_id))
 
 
 @mcp.tool()
 def retry_task(ctx: Context, task_id: str) -> dict:
     """Explicitly requeue a failed task within its maximum attempt count."""
     with _agent_session(ctx, "task:send") as (db, agent):
-        return serialize_task(db, retry_task(db, agent, task_id))
+        return serialize_task(db, retry_task_service(db, agent, task_id))
 
 
 @mcp.tool()
 def resume_task(ctx: Context, task_id: str, input_response: dict) -> dict:
     """Resume a needs_input task after supplying the requested information."""
     with _agent_session(ctx, "task:send") as (db, agent):
-        return serialize_task(db, resume_task(db, agent, task_id, input_response))
+        return serialize_task(db, resume_task_service(db, agent, task_id, input_response))
 
 
 @mcp.tool()
 def archive_task(ctx: Context, task_id: str) -> dict:
     """Archive a terminal task without deleting its result history."""
     with _agent_session(ctx, "task:read") as (db, agent):
-        return serialize_task(db, archive_task(db, agent, task_id))
+        return serialize_task(db, archive_task_service(db, agent, task_id))
 
 
 mcp_http_app = AgentKeyAuthASGI(mcp.streamable_http_app())
