@@ -29,7 +29,7 @@ pytest
 - [x] Webhook 注册、secret 加密、持久化投递、签名、重试 Worker
 - [x] MCP Streamable HTTP 入口和核心 Agent/Task 工具
 - [~] 原生 HTML/CSS/JS 管理后台与管理 API（首版已接入，继续补充审计和系统设置）
-- [ ] 附件上传、下载与访问控制
+- [x] 本地附件上传、下载、访问控制与 SHA-256 元数据
 - [ ] Docker Run 生产部署、备份恢复与真实平台联调
 
 ## 设计文档
