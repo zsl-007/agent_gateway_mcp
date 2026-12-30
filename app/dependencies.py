@@ -56,7 +56,8 @@ def get_current_agent(request: Request, db: DbSession) -> Agent:
     if key is None or (_utc(key.expires_at) is not None and _utc(key.expires_at) <= now):
         raise HTTPException(status_code=401, detail="Invalid or expired Agent Key")
     agent = db.get(Agent, key.agent_id)
-    if agent is None or agent.status == "disabled":
+    owner = db.get(User, agent.owner_user_id) if agent else None
+    if agent is None or agent.status == "disabled" or owner is None or owner.status != "active":
         raise HTTPException(status_code=401, detail="Agent is unavailable")
     key.last_used_at = now
     db.commit()
