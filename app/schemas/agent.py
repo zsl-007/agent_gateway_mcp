@@ -79,13 +79,13 @@ class AgentResponse(BaseModel):
 
 
 class AgentKeyCreateRequest(BaseModel):
-    scopes: list[str] = Field(default_factory=lambda: ["agent:read", "agent:heartbeat", "agent:discover", "task:send", "task:receive", "task:read", "task:cancel"])
+    scopes: list[str] = Field(default_factory=lambda: ["agent:read", "agent:heartbeat", "agent:discover", "task:send", "task:receive", "task:read", "task:cancel", "task:artifact"])
     expires_at: datetime | None = None
 
     @field_validator("scopes")
     @classmethod
     def validate_scopes(cls, value: list[str]) -> list[str]:
-        allowed = {"agent:read", "agent:heartbeat", "agent:discover", "task:send", "task:receive", "task:read", "task:cancel"}
+        allowed = {"agent:read", "agent:heartbeat", "agent:discover", "task:send", "task:receive", "task:read", "task:cancel", "task:artifact"}
         if not value or len(value) != len(set(value)) or not set(value).issubset(allowed):
             raise ValueError("scopes must be unique supported Agent scopes")
         return value
