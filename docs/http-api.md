@@ -92,6 +92,17 @@ Agent discovery 与跨用户授权接口尚未实现，属于 M2。
 
 status 支持 done、failed、needs_input。failed/needs_input 后可由发送方显式 retry（仍受 max_attempts 限制）。结果按 attempt 记录，历史不会被覆盖。
 
-## Planned：Webhook、权限、附件、MCP
+## Webhook（已实现基础版本）
 
-Webhook 管理/投递 API、跨用户权限 API、附件 API、MCP 工具清单尚未在服务端实现。对应契约见 webhook.md、mcp-tools.md 和架构文档；实现时须同步更新本文件和 OpenAPI。
+| Method | Path | 说明 |
+|---|---|---|
+| POST | /agents/{agent_id}/webhooks | 用户会话创建 HTTPS Webhook，secret 只返回一次 |
+| GET | /agents/{agent_id}/webhooks | 列出端点元数据，不返回 secret |
+| DELETE | /agents/{agent_id}/webhooks/{webhook_id} | 禁用端点 |
+| GET | /agents/{agent_id}/webhooks/{webhook_id}/deliveries | 查询最近投递记录 |
+
+当前支持 task.available、task.cancelled、task.input_requested、task.result_submitted。Webhook Worker 使用持久化 delivery 队列、HMAC-SHA256 签名、指数退避和数据库行锁。投递 Worker 命令：`python -m app.workers.main`。生产环境必须配置 egress 网络策略；应用层 URL/DNS 检查不能替代网络隔离。
+
+## Planned：权限、附件、MCP
+
+跨用户权限 API、附件 API、MCP 工具清单尚未在服务端实现。对应契约见 architecture.md、mcp-tools.md；实现时须同步更新本文件和 OpenAPI。
