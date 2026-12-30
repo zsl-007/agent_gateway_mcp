@@ -45,7 +45,7 @@ DNS 解析校验和 HTTP 连接之间仍存在 DNS rebinding/TOCTOU 风险，因
 - `X-Agent-Gateway-Timestamp`（Unix 秒）
 - `X-Agent-Gateway-Signature`（`v1=<hex>`）
 
-签名串：`{timestamp}.{raw_request_body}`；签名为 HMAC-SHA256(secret, signing_string)。接收方使用恒定时间比较；允许时间偏差建议 300 秒。event_id 必须持久化去重。Webhook secret 使用 APP_SECRET_KEY 派生的 Fernet 密钥加密存储，仅在创建时返回。
+签名串：`{timestamp}.{raw_request_body}`；签名为 HMAC-SHA256(secret, signing_string)。接收方使用恒定时间比较；允许时间偏差建议 300 秒。event_id 必须持久化去重。Webhook secret 使用 APP_SECRET_KEY 派生的 Fernet 密钥加密存储，仅在创建时返回。当前版本没有自动密钥轮换迁移；轮换 APP_SECRET_KEY 前必须先使用旧密钥解密并用新密钥重加密全部 webhook secret，且 Gateway/Worker 必须同时切换。直接更换会导致已有 Webhook 无法投递。
 
 ## 投递与重试
 
