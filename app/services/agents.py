@@ -50,6 +50,17 @@ def get_owned_agent(db: Session, owner: User, agent_id: str) -> Agent:
     return agent
 
 
+def update_agent(db: Session, agent: Agent, changes: dict) -> Agent:
+    for field in ("display_name", "description", "roles"):
+        if field in changes:
+            setattr(agent, field, changes[field])
+    if "metadata" in changes:
+        agent.metadata_json = changes["metadata"]
+    db.commit()
+    db.refresh(agent)
+    return agent
+
+
 def create_agent_key_record(db: Session, agent: Agent, payload: AgentKeyCreateRequest) -> tuple[AgentKey, str]:
     raw_key = generate_agent_key()
     now = datetime.now(timezone.utc)
