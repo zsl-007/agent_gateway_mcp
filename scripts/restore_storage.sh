@@ -17,6 +17,10 @@ if [ -f "$STORAGE_BACKUP_FILE.sha256" ]; then
   sha256sum --check "$STORAGE_BACKUP_FILE.sha256"
 fi
 
+if [ -d "$STORAGE_PATH" ] && [ -n "$(find "$STORAGE_PATH" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+  echo "Storage restore requires an empty target directory: $STORAGE_PATH" >&2
+  exit 2
+fi
 mkdir -p "$STORAGE_PATH"
 tar -xzf "$STORAGE_BACKUP_FILE" -C "$STORAGE_PATH"
 printf 'Storage restore completed from: %s\n' "$STORAGE_BACKUP_FILE"
