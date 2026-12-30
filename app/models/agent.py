@@ -20,6 +20,7 @@ class Agent(UUIDPrimaryKey, TimestampMixin, Base):
     display_name: Mapped[str | None] = mapped_column(String(120))
     description: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), default="offline", nullable=False)
+    visibility: Mapped[str] = mapped_column(String(16), default="private", nullable=False)
     roles: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     metadata_json: Mapped[dict] = mapped_column("metadata", JSON, default=dict, nullable=False)
     last_heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
