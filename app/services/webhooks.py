@@ -21,6 +21,8 @@ MAX_DELIVERY_BATCH = 50
 
 
 def create_webhook(db: Session, agent: Agent, payload: WebhookCreateRequest) -> tuple[AgentWebhook, str]:
+    if agent.status == "disabled":
+        raise HTTPException(status_code=409, detail="Cannot register a Webhook for a disabled Agent")
     validate_webhook_url(payload.url)
     secret = "whsec_" + secrets.token_urlsafe(32)
     webhook = AgentWebhook(
@@ -131,9 +133,9 @@ def deliver_due_webhooks(db: Session, limit: int = 20) -> int:
             continue
         owner_agent = db.get(Agent, webhook.agent_id)
         owner = db.get(User, owner_agent.owner_user_id) if owner_agent else None
-        if owner is None or owner.status != "active":
+        if owner is None or owner.status != "active" or owner_agent is None or owner_agent.status == "disabled":
             delivery.status = "failed"
-            delivery.last_error = "Webhook owner account is unavailable"
+            delivery.last_error = "Webhook owner account or Agent is unavailable"
             continue
 
         delivery.attempt_count += 1
