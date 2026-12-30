@@ -1,12 +1,14 @@
 from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 
 from app.dependencies import DbSession, require_agent_scope
 from app.models.agent import Agent
 from app.models.task import Task, TaskResult
+from app.services.artifacts import MAX_ARTIFACT_BYTES, get_task_artifact_file, list_task_artifacts, upload_task_artifact
 from app.schemas.task import (
     TaskClaimResponse,
     TaskCreateRequest,
@@ -95,6 +97,61 @@ def get_task(
     agent: Agent = Depends(require_agent_scope("task:read")),
 ) -> dict:
     return serialize_task(db, get_task_for_agent(db, agent, task_id))
+
+
+@router.post("/{task_id}/attachments", status_code=201)
+def upload_attachment(
+    task_id: str,
+    db: DbSession,
+    file: UploadFile = File(...),
+    agent: Agent = Depends(require_agent_scope("task:artifact")),
+) -> dict:
+    data = file.file.read(MAX_ARTIFACT_BYTES + 1)
+    artifact = upload_task_artifact(db, agent, task_id, file.filename, file.content_type, data)
+    return {
+        "artifact_id": str(artifact.id),
+        "task_id": task_id,
+        "filename": artifact.original_filename,
+        "content_type": artifact.content_type,
+        "size_bytes": artifact.size_bytes,
+        "sha256": artifact.sha256,
+        "created_at": artifact.created_at,
+    }
+
+
+@router.get("/{task_id}/attachments")
+def list_attachments(
+    task_id: str,
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:artifact")),
+) -> list[dict]:
+    return [
+        {
+            "artifact_id": str(item.id),
+            "filename": item.original_filename,
+            "content_type": item.content_type,
+            "size_bytes": item.size_bytes,
+            "sha256": item.sha256,
+            "created_at": item.created_at,
+        }
+        for item in list_task_artifacts(db, agent, task_id)
+    ]
+
+
+@router.get("/{task_id}/attachments/{artifact_id}")
+def download_attachment(
+    task_id: str,
+    artifact_id: UUID,
+    db: DbSession,
+    agent: Agent = Depends(require_agent_scope("task:artifact")),
+) -> FileResponse:
+    artifact, path = get_task_artifact_file(db, agent, task_id, artifact_id)
+    return FileResponse(
+        path,
+        filename=artifact.original_filename,
+        media_type="application/octet-stream",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.post("/{task_id}/start", response_model=TaskResponse)
