@@ -18,6 +18,21 @@ class AgentCreateRequest(BaseModel):
     capabilities: list[CapabilityInput] = Field(default_factory=list, max_length=100)
     metadata: dict = Field(default_factory=dict)
 
+    @field_validator("roles")
+    @classmethod
+    def validate_create_roles(cls, value: list[str]) -> list[str]:
+        if not value or len(value) != len(set(value)) or not set(value).issubset({"client", "worker"}):
+            raise ValueError("roles must contain unique client and/or worker values")
+        return value
+
+    @field_validator("capabilities")
+    @classmethod
+    def validate_capabilities(cls, value: list[CapabilityInput]) -> list[CapabilityInput]:
+        names = [item.capability for item in value]
+        if len(names) != len(set(names)):
+            raise ValueError("capabilities must be unique")
+        return value
+
 
 class AgentUpdateRequest(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
