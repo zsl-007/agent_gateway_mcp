@@ -1,6 +1,6 @@
 import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -11,6 +11,7 @@ from app.core.security import create_agent_key as generate_agent_key, hash_token
 from app.models.agent import Agent, AgentCapability, AgentKey
 from app.models.user import User
 from app.schemas.agent import AgentCreateRequest, AgentKeyCreateRequest
+from app.config import get_settings
 from app.services.audit import record_audit
 
 
@@ -108,3 +109,26 @@ def heartbeat(db: Session, agent: Agent) -> Agent:
     db.commit()
     db.refresh(agent)
     return agent
+
+
+
+def mark_stale_agents_offline(db: Session) -> int:
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=get_settings().agent_offline_after_seconds)
+    stale_agents = db.scalars(select(Agent).where(
+        Agent.status == "online",
+        Agent.last_heartbeat_at.is_not(None),
+        Agent.last_heartbeat_at < cutoff,
+    )).all()
+    for agent in stale_agents:
+        agent.status = "offline"
+        record_audit(
+            db,
+            "agent.offline_timeout",
+            "agent",
+            agent.id,
+            actor_user_id=agent.owner_user_id,
+            details={"offline_after_seconds": get_settings().agent_offline_after_seconds},
+        )
+    if stale_agents:
+        db.commit()
+    return len(stale_agents)
