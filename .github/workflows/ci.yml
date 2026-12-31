@@ -73,9 +73,22 @@ jobs:
           done
           curl --fail http://127.0.0.1:8000/
           curl --fail http://127.0.0.1:8000/login
-          curl --fail --silent -X POST http://127.0.0.1:8000/api/v1/auth/register \
+          cookie_jar="$RUNNER_TEMP/gateway-cookies.txt"
+          curl --fail --silent --show-error -c "$cookie_jar" -X POST http://127.0.0.1:8000/api/v1/auth/register \
             -H 'Content-Type: application/json' \
             -d '{"username":"docker-smoke-user","password":"a-long-docker-smoke-password"}'
+          sender_id=$(curl --fail --silent --show-error -b "$cookie_jar" -X POST http://127.0.0.1:8000/api/v1/agents \
+            -H 'Content-Type: application/json' -d '{"agent_name":"docker-sender"}' | python -c 'import json,sys; print(json.load(sys.stdin)["agent_id"])')
+          target_id=$(curl --fail --silent --show-error -b "$cookie_jar" -X POST http://127.0.0.1:8000/api/v1/agents \
+            -H 'Content-Type: application/json' -d '{"agent_name":"docker-target"}' | python -c 'import json,sys; print(json.load(sys.stdin)["agent_id"])')
+          sender_key=$(curl --fail --silent --show-error -b "$cookie_jar" -X POST "http://127.0.0.1:8000/api/v1/agents/$sender_id/keys" \
+            -H 'Content-Type: application/json' -d '{}' | python -c 'import json,sys; print(json.load(sys.stdin)["key"])')
+          task_id=$(curl --fail --silent --show-error -X POST http://127.0.0.1:8000/api/v1/tasks \
+            -H "Authorization: Bearer $sender_key" -H 'Content-Type: application/json' \
+            -d "{\"to_agent_id\":\"$target_id\",\"instruction\":\"Docker restart persistence check\"}" | python -c 'import json,sys; print(json.load(sys.stdin)["task_id"])')
+          printf 'attachment survives Docker Run restart\n' > "$RUNNER_TEMP/gateway-artifact.txt"
+          artifact_id=$(curl --fail --silent --show-error -X POST "http://127.0.0.1:8000/api/v1/tasks/$task_id/attachments" \
+            -H "Authorization: Bearer $sender_key" -F "file=@$RUNNER_TEMP/gateway-artifact.txt" | python -c 'import json,sys; print(json.load(sys.stdin)["artifact_id"])')
           docker rm -f agent-gateway-smoke
           docker run -d --name agent-gateway-smoke --network host \
             -v agent-gateway-smoke-data:/data \
@@ -90,9 +103,10 @@ jobs:
             fi
             sleep 1
           done
-          curl --fail --silent -X POST http://127.0.0.1:8000/api/v1/auth/login \
-            -H 'Content-Type: application/json' \
-            -d '{"username":"docker-smoke-user","password":"a-long-docker-smoke-password"}'
+          curl --fail --silent --show-error -X GET "http://127.0.0.1:8000/api/v1/tasks/$task_id/attachments/$artifact_id" \
+            -H "Authorization: Bearer $sender_key" -o "$RUNNER_TEMP/gateway-artifact-downloaded.txt"
+          cmp "$RUNNER_TEMP/gateway-artifact.txt" "$RUNNER_TEMP/gateway-artifact-downloaded.txt"
+          curl --fail --silent --show-error -b "$cookie_jar" -X GET http://127.0.0.1:8000/api/v1/auth/me
           docker run -d --name agent-gateway-worker-smoke --network host \
             -e RUN_MIGRATIONS=0 \
             -e DATABASE_URL="$DATABASE_URL" \
