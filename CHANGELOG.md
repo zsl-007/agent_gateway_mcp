@@ -22,3 +22,6 @@
 - M1：Worker 增加心跳超时扫描，默认 90 秒未心跳标记 Agent offline，并记录审计事件。
 
 - M1：Agent 所有者可禁用/重新启用 Agent；禁用后 Agent Key HTTP/MCP 认证立即拒绝。
+
+- 2026-12-31：服务端 CI 31 项测试全部通过；Python/JS/Shell 语法检查、PostgreSQL 迁移、Docker 镜像构建、Docker Run Gateway 重启后数据库与附件持久化验证、独立 Worker 启动检查全部通过。
+- 2026-12-31：Skill 仓库 CI 通过；更新 V1 路线图，明确生产环境恢复演练、Webhook egress 策略和真实 Agent 平台联调仍为部署/集成阶段工作。
