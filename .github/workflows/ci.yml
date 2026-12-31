@@ -98,5 +98,14 @@ jobs:
             -e DATABASE_URL="$DATABASE_URL" \
             -e APP_SECRET_KEY="$APP_SECRET_KEY" \
             agent-gateway:ci python -m app.workers.main
-          sleep 3
-          docker logs agent-gateway-worker-smoke | grep "Webhook delivery worker started"
+          for attempt in $(seq 1 15); do
+            if docker logs agent-gateway-worker-smoke 2>&1 | grep -q "Webhook delivery worker started"; then
+              break
+            fi
+            if [ "$attempt" -eq 15 ]; then
+              docker logs agent-gateway-worker-smoke
+              exit 1
+            fi
+            sleep 1
+          done
+          test "$(docker inspect --format '{{.State.Running}}' agent-gateway-worker-smoke)" = "true"
