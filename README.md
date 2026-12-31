@@ -28,9 +28,9 @@ pytest
 - [x] 任务创建、幂等、claim、Lease、attempt、结果、取消、重试、恢复、归档
 - [x] Webhook 注册、secret 加密、持久化投递、签名、重试 Worker
 - [x] MCP Streamable HTTP 入口和核心 Agent/Task 工具
-- [~] 原生 HTML/CSS/JS 管理后台与管理 API（已接入用户/Agent/任务/授权/Webhook/事件/审计，继续补充系统设置）
+- [x] 原生 HTML/CSS/JS 基础管理后台与管理 API（总览、用户、Agent/Key、任务、授权、Webhook、事件和审计）
 - [x] 本地附件上传、下载、访问控制与 SHA-256 元数据
-- [ ] Docker Run 生产部署、备份恢复与真实平台联调
+- [~] Docker Run 与持久化已通过 CI 冒烟测试；生产环境备份/恢复演练、出站网络策略和 Hermes/Codex/WorkBuddy 真实联调待完成
 
 ## 设计文档
 
